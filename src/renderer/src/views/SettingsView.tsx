@@ -7,7 +7,10 @@ import {
   RefreshCw,
   ExternalLink,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Sun,
+  Moon,
+  Monitor
 } from 'lucide-react'
 import type {
   DockPlacement,
@@ -87,19 +90,36 @@ export function SettingsView() {
             {t.settings.appearanceSection}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <label className="space-y-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] gap-4">
+            <div className="space-y-1.5">
               <span className="text-[12px] text-[var(--text-secondary)]">{t.settings.theme}</span>
-              <select
-                value={settings.theme}
-                onChange={(e) => update({ theme: e.target.value as ThemeMode })}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-[13px] text-[var(--text-primary)]"
-              >
-                <option value="dark">{t.settings.themeDark}</option>
-                <option value="light">{t.settings.themeLight}</option>
-                <option value="system">{t.settings.themeSystem}</option>
-              </select>
-            </label>
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1">
+                {(
+                  [
+                    { id: 'system', label: t.settings.themeSystem, icon: <Monitor className="h-3.5 w-3.5" /> },
+                    { id: 'light', label: t.settings.themeLight, icon: <Sun className="h-3.5 w-3.5" /> },
+                    { id: 'dark', label: t.settings.themeDark, icon: <Moon className="h-3.5 w-3.5" /> }
+                  ] as const
+                ).map((item) => {
+                  const active = settings.theme === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => update({ theme: item.id as ThemeMode })}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-hairline)] shadow-sm'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                      }`}
+                    >
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
             <label className="space-y-1.5">
               <span className="text-[12px] text-[var(--text-secondary)]">{t.settings.locale}</span>
@@ -108,6 +128,7 @@ export function SettingsView() {
                 onChange={(e) => update({ locale: e.target.value as LocaleCode })}
                 className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-[13px] text-[var(--text-primary)]"
               >
+                <option value="system">{t.settings.localeSystem}</option>
                 <option value="zh-CN">简体中文</option>
                 <option value="en-US">English</option>
               </select>

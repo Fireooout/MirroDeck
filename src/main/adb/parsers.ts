@@ -136,8 +136,10 @@ export function normalizeRemotePath(remotePath: string): string {
 
 export function joinRemotePath(base: string, name: string): string {
   const norm = normalizeRemotePath(base)
-  if (norm === '/') return `/${name}`
-  return `${norm}/${name}`
+  const cleanName = name.replace(/^\/+/, '')
+  if (!cleanName) return norm
+  if (norm === '/') return `/${cleanName}`
+  return `${norm}/${cleanName}`
 }
 
 export function parseLsLaOutput(output: string, basePath: string): RemoteFileEntry[] {
@@ -173,9 +175,23 @@ export function parseLsLaOutput(output: string, basePath: string): RemoteFileEnt
 
     if (rawName === '.' || rawName === '..') continue
 
+    // Guard against Android `ls -la /sdcard` returning the symlink entry `/sdcard -> ...`
+    // itself, which would otherwise produce `/sdcard/sdcard`.
+    let entryPath: string
+    let entryName: string
+    if (rawName.startsWith('/')) {
+      const resolvedAbs = normalizeRemotePath(rawName)
+      if (resolvedAbs === normalizedBase) continue
+      entryPath = resolvedAbs
+      entryName = resolvedAbs.split('/').filter(Boolean).pop() ?? resolvedAbs
+    } else {
+      entryPath = joinRemotePath(normalizedBase, rawName)
+      entryName = rawName
+    }
+
     entries.push({
-      name: rawName,
-      path: joinRemotePath(normalizedBase, rawName),
+      name: entryName,
+      path: entryPath,
       isDirectory,
       isSymlink,
       size,

@@ -205,6 +205,8 @@ export const enUS: TranslationDict = {
     themeLight: 'Porcelain Light',
     themeSystem: 'System',
     locale: 'Language',
+    localeSystem: 'System',
+    themeToggleTitle: 'Switch theme (current: {mode})',
     closeToTray: 'Minimize to system tray on close',
     dockPlacement: 'Floating Dock placement',
     dockAuto: 'Smart Auto (prefer right)',

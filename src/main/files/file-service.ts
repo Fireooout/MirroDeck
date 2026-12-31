@@ -49,8 +49,11 @@ export class FileManagerService {
 
   async listDirectory(serial: string, remotePath: string): Promise<RemoteFileEntry[]> {
     const normalized = normalizeRemotePath(remotePath)
+    // Append trailing '/' so Android symlinked roots (e.g. /sdcard -> /storage/self/primary)
+    // are dereferenced into directory listings instead of echoing the symlink entry itself.
+    const lsTarget = normalized === '/' ? '/' : `${normalized}/`
     const output = await this.adbService.runAdb(
-      ['-s', serial, 'shell', `ls -la ${quoteSh(normalized)}`],
+      ['-s', serial, 'shell', `ls -la ${quoteSh(lsTarget)}`],
       10000
     )
     return parseLsLaOutput(output, normalized)

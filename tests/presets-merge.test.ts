@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_MIRROR_OPTIONS, resolveMirrorOptions } from '../src/shared/presets'
+import { BASE_MIRROR_OPTIONS, resolveLocale, resolveMirrorOptions } from '../src/shared/presets'
 
 describe('resolveMirrorOptions', () => {
   it('merges preset defaults with per-device overrides', () => {
@@ -30,5 +30,14 @@ describe('resolveMirrorOptions', () => {
     const merged = resolveMirrorOptions(settings, 'DEV1', 'power-saver', { maxFps: 30 })
     expect(merged.turnScreenOff).toBe(true)
     expect(merged.maxFps).toBe(30)
+  })
+
+  it('resolves system locale and explicit overrides correctly', () => {
+    expect(resolveLocale('system', 'zh-CN')).toBe('zh-CN')
+    expect(resolveLocale('system', 'zh-TW')).toBe('zh-CN')
+    expect(resolveLocale('system', 'en-US')).toBe('en-US')
+    expect(resolveLocale('system', 'ja-JP')).toBe('en-US')
+    expect(resolveLocale('en-US', 'zh-CN')).toBe('en-US')
+    expect(resolveLocale('zh-CN', 'en-US')).toBe('zh-CN')
   })
 })

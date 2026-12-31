@@ -203,6 +203,8 @@ export const zhCN = {
     themeLight: '纯净瓷白',
     themeSystem: '跟随系统',
     locale: '界面语言',
+    localeSystem: '跟随系统',
+    themeToggleTitle: '切换主题（当前：{mode}）',
     closeToTray: '关闭主窗口时最小化到系统托盘',
     dockPlacement: '磁吸悬浮条位置',
     dockAuto: '智能自动（优先右侧）',

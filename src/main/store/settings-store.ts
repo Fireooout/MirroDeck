@@ -12,10 +12,10 @@ import { BASE_MIRROR_OPTIONS, DEFAULT_VIRTUAL_DISPLAY_OPTIONS } from '@shared/pr
 function createDefaultSettings(): AppSettings {
   const pictures = app.getPath('pictures')
   const videos = app.getPath('videos')
-  const systemLocale = app.getLocale().toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
   return {
-    theme: 'dark',
-    locale: systemLocale,
+    settingsVersion: 2,
+    theme: 'system',
+    locale: 'system',
     closeToTray: true,
     dockPlacement: 'auto',
     defaultPreset: 'balanced',
@@ -48,13 +48,19 @@ export class SettingsStore {
     }
     try {
       const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as Partial<AppSettings>
-      return {
+      const needsV2Migration = (raw.settingsVersion ?? 1) < 2
+      const merged: AppSettings = {
         ...defaults,
         ...raw,
-        defaultOptions: {
-          ...defaults.defaultOptions,
-          ...(raw.defaultOptions ?? {})
-        },
+        settingsVersion: 2,
+        theme: needsV2Migration ? 'system' : (raw.theme ?? defaults.theme),
+        locale: needsV2Migration ? 'system' : (raw.locale ?? defaults.locale),
+        defaultOptions: needsV2Migration
+          ? { ...BASE_MIRROR_OPTIONS }
+          : {
+              ...defaults.defaultOptions,
+              ...(raw.defaultOptions ?? {})
+            },
         virtualDisplayDefaults: {
           ...defaults.virtualDisplayDefaults,
           ...(raw.virtualDisplayDefaults ?? {})
@@ -66,6 +72,11 @@ export class SettingsStore {
           ? raw.savedWirelessDevices
           : []
       }
+      if (needsV2Migration) {
+        this.settings = merged
+        this.persist()
+      }
+      return merged
     } catch {
       return defaults
     }

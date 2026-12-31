@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   detectConnectionType,
+  joinRemotePath,
   parseAdbTransferProgress,
   parseBatteryDump,
   parseDevicesListOutput,
@@ -100,5 +101,23 @@ lrwxrwxrwx  1 root root 21 2026-12-01 09:41 latest -> /sdcard/Download/a.apk
     expect(parseAdbTransferProgress('[  3%] /sdcard/video.mp4')).toBe(3)
     expect(parseAdbTransferProgress('[ 42%] a\n[ 87%] b')).toBe(87)
     expect(parseAdbTransferProgress('no progress yet')).toBeNull()
+  })
+
+  it('prevents /sdcard/sdcard when ls -la returns a symlink matching basePath', () => {
+    const raw = `lrw-r--r-- 1 root root 21 2009-01-01 08:00 /sdcard -> /storage/self/primary`
+    expect(parseLsLaOutput(raw, '/sdcard')).toEqual([])
+    expect(joinRemotePath('/sdcard', '/Download')).toBe('/sdcard/Download')
+    expect(joinRemotePath('/', '/sdcard')).toBe('/sdcard')
+  })
+
+  it('parses setgid drwxrws--- directory entries from real Android /sdcard/', () => {
+    const raw = `
+total 511
+drwxrws---  3 u0_a234  media_rw  3452 2024-08-21 14:09 Download
+drwxrws---  3 u0_a234  media_rw  3452 2025-06-13 19:03 DCIM
+-rw-rw----  1 u0_a234  media_rw  9 2024-08-11 23:55 test.txt
+`
+    const parsed = parseLsLaOutput(raw, '/sdcard')
+    expect(parsed.map((e) => e.path)).toEqual(['/sdcard/DCIM', '/sdcard/Download', '/sdcard/test.txt'])
   })
 })

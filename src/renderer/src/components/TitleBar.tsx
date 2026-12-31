@@ -1,8 +1,27 @@
-import { Minus, Square, Copy, X } from 'lucide-react'
+import { Minus, Square, Copy, X, Sun, Moon, Monitor } from 'lucide-react'
+import type { ThemeMode } from '@shared/types'
 import { useAppStore } from '../stores/app-store'
+import { useI18n } from '../i18n'
+
+const THEME_CYCLE: ThemeMode[] = ['system', 'light', 'dark']
 
 export function TitleBar() {
   const isMaximized = useAppStore((s) => s.isMaximized)
+  const theme = useAppStore((s) => s.settings?.theme ?? 'system')
+  const { t, f } = useI18n()
+
+  const handleCycleTheme = () => {
+    const idx = THEME_CYCLE.indexOf(theme)
+    const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]
+    void window.mirrodeck.updateSettings({ theme: next })
+  }
+
+  const themeLabel =
+    theme === 'dark'
+      ? t.settings.themeDark
+      : theme === 'light'
+        ? t.settings.themeLight
+        : t.settings.themeSystem
 
   return (
     <header className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] pl-4 pr-0 select-none">
@@ -18,6 +37,22 @@ export function TitleBar() {
       </div>
 
       <div className="no-drag flex h-full items-center">
+        <button
+          type="button"
+          onClick={handleCycleTheme}
+          title={f(t.settings.themeToggleTitle, { mode: themeLabel })}
+          className="flex h-full w-10 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          aria-label="Toggle Theme"
+        >
+          {theme === 'dark' ? (
+            <Moon className="h-3.5 w-3.5" />
+          ) : theme === 'light' ? (
+            <Sun className="h-3.5 w-3.5" />
+          ) : (
+            <Monitor className="h-3.5 w-3.5" />
+          )}
+        </button>
+        <div className="h-4 w-px bg-[var(--border-hairline)] mx-0.5" />
         <button
           type="button"
           onClick={() => void window.mirrodeck.minimizeWindow()}

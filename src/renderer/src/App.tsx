@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { resolveLocale } from '@shared/presets'
 import { useAppStore } from './stores/app-store'
 import { TitleBar } from './components/TitleBar'
 import { Sidebar } from './components/Sidebar'
@@ -13,8 +14,8 @@ import { WirelessModal } from './views/WirelessModal'
 export function App() {
   const init = useAppStore((s) => s.init)
   const route = useAppStore((s) => s.route)
-  const theme = useAppStore((s) => s.settings?.theme ?? 'dark')
-  const locale = useAppStore((s) => s.settings?.locale ?? 'zh-CN')
+  const theme = useAppStore((s) => s.settings?.theme ?? 'system')
+  const locale = useAppStore((s) => s.settings?.locale ?? 'system')
 
   useEffect(() => {
     let cleanup: (() => void) | undefined
@@ -43,7 +44,7 @@ export function App() {
   }, [theme])
 
   useEffect(() => {
-    document.documentElement.lang = locale
+    document.documentElement.lang = resolveLocale(locale, navigator.language)
   }, [locale])
 
   return (

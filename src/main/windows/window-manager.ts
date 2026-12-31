@@ -1,6 +1,7 @@
 import path from 'node:path'
-import { app, BrowserWindow, Menu, Tray, nativeImage } from 'electron'
+import { app, BrowserWindow, Menu, Tray, nativeImage, nativeTheme } from 'electron'
 import type { DockPlacement } from '@shared/types'
+import { resolveLocale } from '@shared/presets'
 import type { Win32WindowTracker } from '../native/win32-tracker'
 import type { SettingsStore } from '../store/settings-store'
 import { IPC } from '@shared/ipc-channels'
@@ -60,7 +61,14 @@ export class WindowManager {
       show: false,
       frame: false,
       titleBarStyle: 'hidden',
-      backgroundColor: settings.theme === 'light' ? '#FAFAFB' : '#0B0D10',
+      backgroundColor:
+        settings.theme === 'system'
+          ? nativeTheme.shouldUseDarkColors
+            ? '#0B0D10'
+            : '#FAFAFB'
+          : settings.theme === 'light'
+            ? '#FAFAFB'
+            : '#0B0D10',
       icon: winIcon.isEmpty() ? undefined : winIcon,
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
@@ -127,7 +135,7 @@ export class WindowManager {
 
   updateTrayMenu(activeSessionsCount: number): void {
     if (!this.tray) return
-    const isZh = this.settingsStore.get().locale === 'zh-CN'
+    const isZh = resolveLocale(this.settingsStore.get().locale, app.getLocale()) === 'zh-CN'
     const menu = Menu.buildFromTemplate([
       {
         label: isZh ? '打开 MirroDeck（镜台）' : 'Open MirroDeck',

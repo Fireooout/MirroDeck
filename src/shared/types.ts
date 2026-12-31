@@ -1,5 +1,6 @@
 export type ThemeMode = 'dark' | 'light' | 'system'
-export type LocaleCode = 'zh-CN' | 'en-US'
+export type ResolvedLocale = 'zh-CN' | 'en-US'
+export type LocaleCode = 'system' | ResolvedLocale
 export type DockPlacement = 'auto' | 'right' | 'left' | 'disabled'
 export type RecordFormat = 'mp4' | 'mkv'
 export type VideoCodec = 'h264' | 'h265' | 'av1'
@@ -163,6 +164,7 @@ export interface SavedWirelessDevice {
 }
 
 export interface AppSettings {
+  settingsVersion?: number
   theme: ThemeMode
   locale: LocaleCode
   closeToTray: boolean

@@ -85,15 +85,19 @@ export function FloatingDockApp() {
 
   useEffect(() => {
     const root = document.documentElement
-    const theme = settings?.theme ?? 'dark'
+    const theme = settings?.theme ?? 'system'
     if (theme === 'system') {
-      root.classList.toggle('dark', window.matchMedia('(prefers-color-scheme: dark)').matches)
-    } else {
-      root.classList.toggle('dark', theme === 'dark')
+      const mq = window.matchMedia('(prefers-color-scheme: dark)')
+      root.classList.toggle('dark', mq.matches)
+      const listener = (e: MediaQueryListEvent) => root.classList.toggle('dark', e.matches)
+      mq.addEventListener('change', listener)
+      return () => mq.removeEventListener('change', listener)
     }
+    root.classList.toggle('dark', theme === 'dark')
+    return undefined
   }, [settings?.theme])
 
-  const t = getDict(settings?.locale ?? 'zh-CN')
+  const t = getDict(settings?.locale ?? 'system')
   const serial = session?.serial
 
   const handleCollapseToggle = () => {

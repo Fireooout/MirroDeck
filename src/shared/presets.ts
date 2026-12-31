@@ -1,4 +1,22 @@
-import type { AppSettings, MirrorOptions, MirrorPresetId, VirtualDisplayOptions } from './types'
+import type {
+  AppSettings,
+  LocaleCode,
+  MirrorOptions,
+  MirrorPresetId,
+  ResolvedLocale,
+  VirtualDisplayOptions
+} from './types'
+
+export function resolveLocale(
+  locale: LocaleCode | undefined,
+  systemTag?: string
+): ResolvedLocale {
+  if (locale === 'zh-CN' || locale === 'en-US') {
+    return locale
+  }
+  const tag = (systemTag ?? '').toLowerCase()
+  return tag.startsWith('zh') ? 'zh-CN' : 'en-US'
+}
 
 export const BASE_MIRROR_OPTIONS: MirrorOptions = {
   videoCodec: 'h264',
@@ -10,14 +28,14 @@ export const BASE_MIRROR_OPTIONS: MirrorOptions = {
   audioCodec: 'opus',
   audioDup: false,
   audioBufferMs: 50,
-  turnScreenOff: false,
+  turnScreenOff: true,
   stayAwake: true,
   keepActive: false,
   powerOffOnClose: false,
   alwaysOnTop: false,
-  windowBorderless: false,
+  windowBorderless: true,
   showTouches: false,
-  uhidKeyboard: false,
+  uhidKeyboard: true,
   uhidMouse: false,
   disableClipboardSync: false,
   noVideo: false,
