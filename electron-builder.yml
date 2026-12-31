@@ -1,0 +1,57 @@
+appId: app.mirrodeck.desktop
+productName: MirroDeck
+copyright: Copyright © 2026 Fireooout
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - node_modules/**/*
+asar: true
+asarUnpack:
+  - '**/node_modules/koffi/**'
+  - out/main/ctrlc-helper.cjs
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+  - from: LICENSE
+    to: LICENSE
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+win:
+  extraResources:
+    - from: resources/engine/win32-${arch}
+      to: engine
+      filter:
+        - '**/*'
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+  signAndEditExecutable: false
+nsis:
+  artifactName: '${productName}-${version}-win-${arch}-setup.${ext}'
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MirroDeck
+  perMachine: false
+portable:
+  artifactName: '${productName}-${version}-win-${arch}-portable.${ext}'
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.utilities
+  artifactName: '${productName}-${version}-mac-${arch}.${ext}'
+linux:
+  target:
+    - AppImage
+  category: Utility
+  artifactName: '${productName}-${version}-linux-${arch}.${ext}'

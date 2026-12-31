@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import {
+  detectConnectionType,
+  parseAdbTransferProgress,
+  parseBatteryDump,
+  parseDevicesListOutput,
+  parseIpRoute,
+  parseListAppsOutput,
+  parseLsLaOutput,
+  parseWmSize
+} from '../src/main/adb/parsers'
+
+describe('adb parsers', () => {
+  it('parses adb devices output and skips headers', () => {
+    const raw = `
+* daemon not running; starting now at tcp:5037
+* daemon started successfully
+List of devices attached
+R5CW30ABCDE\tdevice
+192.168.1.24:37891\tunauthorized
+adb-12345._adb-tls-connect._tcp\tdevice
+`
+    const parsed = parseDevicesListOutput(raw)
+    expect(parsed).toEqual([
+      { serial: 'R5CW30ABCDE', state: 'device' },
+      { serial: '192.168.1.24:37891', state: 'unauthorized' },
+      { serial: 'adb-12345._adb-tls-connect._tcp', state: 'device' }
+    ])
+    expect(detectConnectionType('R5CW30ABCDE')).toBe('usb')
+    expect(detectConnectionType('192.168.1.24:37891')).toBe('wifi')
+    expect(detectConnectionType('adb-12345._adb-tls-connect._tcp')).toBe('wifi')
+  })
+
+  it('parses battery dump', () => {
+    const raw = `
+Current Battery Service state:
+  AC powered: false
+  USB powered: true
+  Wireless powered: false
+  status: 2
+  level: 84
+`
+    expect(parseBatteryDump(raw)).toEqual({ level: 84, isCharging: true })
+  })
+
+  it('parses wm size preferring override over physical', () => {
+    expect(parseWmSize('Physical size: 1080x2400')).toEqual({ width: 1080, height: 2400 })
+    expect(parseWmSize('Physical size: 1440x3200\nOverride size: 1080x2400')).toEqual({
+      width: 1080,
+      height: 2400
+    })
+  })
+
+  it('parses ip route preferring wlan0 src', () => {
+    const raw = `
+10.0.0.0/8 dev rmnet0 proto kernel scope link src 10.22.33.44
+192.168.31.0/24 dev wlan0 proto kernel scope link src 192.168.31.112
+`
+    expect(parseIpRoute(raw)).toBe('192.168.31.112')
+  })
+
+  it('parses scrcpy --list-apps distinguishing system (*) and user (-)', () => {
+    const raw = `
+List of apps:
+ * Settings                       com.android.settings
+ * Camera                         com.android.camera
+ - WeChat                         com.tencent.mm
+ - Bilibili                       tv.danmaku.bili
+`
+    const apps = parseListAppsOutput(raw)
+    expect(apps).toHaveLength(4)
+    expect(apps[0]).toEqual({ label: 'Bilibili', packageName: 'tv.danmaku.bili', isSystem: false })
+    expect(apps[1]).toEqual({ label: 'WeChat', packageName: 'com.tencent.mm', isSystem: false })
+    expect(apps[2].isSystem).toBe(true)
+    expect(apps[3].isSystem).toBe(true)
+  })
+
+  it('parses Android toybox ls -la including symlinks and spaces in names', () => {
+    const raw = `
+total 24
+drwxrwx--x 11 root sdcard_rw 4096 2026-12-01 09:41 .
+drwxrwx--x 11 root sdcard_rw 4096 2026-12-01 09:41 ..
+drwxrwx--x  3 root sdcard_rw 4096 2026-12-20 15:20 Download
+-rw-rw----  1 root sdcard_rw 204800 2026-12-29 21:05 vacation photo.jpg
+lrwxrwxrwx  1 root root 21 2026-12-01 09:41 latest -> /sdcard/Download/a.apk
+`
+    const entries = parseLsLaOutput(raw, '/sdcard')
+    expect(entries).toHaveLength(3)
+    expect(entries[0]).toMatchObject({ name: 'Download', path: '/sdcard/Download', isDirectory: true })
+    expect(entries[1]).toMatchObject({ name: 'latest', path: '/sdcard/latest', isSymlink: true })
+    expect(entries[2]).toMatchObject({
+      name: 'vacation photo.jpg',
+      path: '/sdcard/vacation photo.jpg',
+      size: 204800,
+      isDirectory: false
+    })
+  })
+
+  it('parses adb push/pull progress percentages', () => {
+    expect(parseAdbTransferProgress('[  3%] /sdcard/video.mp4')).toBe(3)
+    expect(parseAdbTransferProgress('[ 42%] a\n[ 87%] b')).toBe(87)
+    expect(parseAdbTransferProgress('no progress yet')).toBeNull()
+  })
+})

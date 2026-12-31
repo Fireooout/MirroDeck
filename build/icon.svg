@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141824"/>
+      <stop offset="55%" stop-color="#0E1016"/>
+      <stop offset="100%" stop-color="#181C2E"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C8CFF"/>
+      <stop offset="50%" stop-color="#5E6AD2"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#222842"/>
+      <stop offset="100%" stop-color="#121520"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle background -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>
+  <rect x="26" y="26" width="460" height="460" rx="110" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="4"/>
+  <!-- Outer glow mirror frame -->
+  <rect x="116" y="102" width="212" height="308" rx="34" fill="url(#screen)" stroke="url(#accent)" stroke-width="14"/>
+  <!-- Inner reflection bar -->
+  <rect x="150" y="142" width="144" height="12" rx="6" fill="rgba(255,255,255,0.14)"/>
+  <rect x="150" y="172" width="94" height="12" rx="6" fill="rgba(124,140,255,0.45)"/>
+  <circle cx="222" cy="364" r="10" fill="rgba(255,255,255,0.45)"/>
+  <!-- Companion Floating Dock pill -->
+  <rect x="358" y="146" width="46" height="220" rx="23" fill="url(#accent)"/>
+  <circle cx="381" cy="196" r="10" fill="#FFFFFF" opacity="0.95"/>
+  <circle cx="381" cy="240" r="8" fill="#FFFFFF" opacity="0.65"/>
+  <circle cx="381" cy="280" r="8" fill="#FFFFFF" opacity="0.65"/>
+  <rect x="371" y="314" width="20" height="14" rx="7" fill="#FFFFFF" opacity="0.45"/>
+</svg>

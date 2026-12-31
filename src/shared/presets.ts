@@ -1,0 +1,102 @@
+import type { AppSettings, MirrorOptions, MirrorPresetId, VirtualDisplayOptions } from './types'
+
+export const BASE_MIRROR_OPTIONS: MirrorOptions = {
+  videoCodec: 'h264',
+  videoBitRateMbps: 8,
+  maxSize: 1600,
+  maxFps: 60,
+  noAudio: false,
+  audioSource: 'output',
+  audioCodec: 'opus',
+  audioDup: false,
+  audioBufferMs: 50,
+  turnScreenOff: false,
+  stayAwake: true,
+  keepActive: false,
+  powerOffOnClose: false,
+  alwaysOnTop: false,
+  windowBorderless: false,
+  showTouches: false,
+  uhidKeyboard: false,
+  uhidMouse: false,
+  disableClipboardSync: false,
+  noVideo: false,
+  noControl: false
+}
+
+export const MIRROR_PRESETS: Record<Exclude<MirrorPresetId, 'custom'>, MirrorOptions> = {
+  balanced: {
+    ...BASE_MIRROR_OPTIONS
+  },
+  ultra: {
+    ...BASE_MIRROR_OPTIONS,
+    videoCodec: 'h265',
+    videoBitRateMbps: 16,
+    maxSize: 0,
+    maxFps: 120,
+    audioBufferMs: 40,
+    uhidKeyboard: true,
+    uhidMouse: true
+  },
+  'power-saver': {
+    ...BASE_MIRROR_OPTIONS,
+    videoCodec: 'h264',
+    videoBitRateMbps: 4,
+    maxSize: 1280,
+    maxFps: 60,
+    turnScreenOff: true,
+    stayAwake: true,
+    powerOffOnClose: true
+  },
+  'audio-only': {
+    ...BASE_MIRROR_OPTIONS,
+    noVideo: true,
+    noControl: true,
+    noAudio: false,
+    audioBufferMs: 120,
+    stayAwake: false
+  }
+}
+
+export const DEFAULT_VIRTUAL_DISPLAY_OPTIONS: VirtualDisplayOptions = {
+  flexDisplay: true,
+  width: 540,
+  height: 960,
+  dpi: 240,
+  preserveOnClose: true,
+  desktopMode: false,
+  forceRestartApp: false,
+  noSystemDecorations: false
+}
+
+export const VIRTUAL_DISPLAY_SIZE_PRESETS = [
+  { id: 'phone', width: 540, height: 960, dpi: 240 },
+  { id: 'desktop', width: 1024, height: 768, dpi: 180 },
+  { id: 'tablet', width: 1280, height: 800, dpi: 200 }
+] as const
+
+export function getPresetOptions(presetId: MirrorPresetId, fallback: MirrorOptions): MirrorOptions {
+  if (presetId === 'custom') {
+    return { ...fallback }
+  }
+  return { ...MIRROR_PRESETS[presetId] }
+}
+
+export function resolveMirrorOptions(
+  settings: Pick<AppSettings, 'defaultPreset' | 'defaultOptions' | 'devicePresets' | 'deviceOverrides'>,
+  serial: string,
+  explicitPresetId?: MirrorPresetId,
+  explicitOverride?: Partial<MirrorOptions>
+): MirrorOptions {
+  const effectivePreset = explicitPresetId ?? settings.devicePresets[serial] ?? settings.defaultPreset
+  const base =
+    effectivePreset === 'custom'
+      ? { ...settings.defaultOptions }
+      : { ...MIRROR_PRESETS[effectivePreset] }
+  const deviceOverride = settings.deviceOverrides[serial] ?? {}
+  return {
+    ...base,
+    ...(effectivePreset === 'custom' ? {} : deviceOverride),
+    ...(explicitOverride ?? {})
+  }
+}
