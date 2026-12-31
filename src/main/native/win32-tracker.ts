@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { app, screen, type BrowserWindow } from 'electron'
 import type { DockPlacement, WindowManipulationMode } from '@shared/types'
 import {
+  buildWin32KeyLParam,
   computeManipulatedRect,
   isPointInDockRevealZone,
   isPointInRect,
@@ -23,6 +24,7 @@ export interface TrackOptions {
   pid: number
   expectedTitle: string
   isBorderless: boolean
+  lockAspectRatio: boolean
   getDockWindow: () => BrowserWindow | null
   getEdgeWindows: () => Record<EdgeSide, BrowserWindow> | null
   getPlacement: () => DockPlacement
@@ -67,10 +69,19 @@ const HWND_NOTOPMOST = -2
 const WM_CLOSE = 0x0010
 const WM_KEYDOWN = 0x0100
 const WM_KEYUP = 0x0101
+const WM_SYSKEYDOWN = 0x0104
+const WM_SYSKEYUP = 0x0105
 const SW_RESTORE = 9
 const VK_LBUTTON = 0x01
 const VK_MENU = 0x12
+const VK_LEFT = 0x25
+const VK_RIGHT = 0x27
+const VK_R = 0x52
 const VK_F11 = 0x7a
+const SCAN_LALT = 0x38
+const SCAN_LEFT = 0x4b
+const SCAN_RIGHT = 0x4d
+const SCAN_R = 0x13
 
 let cachedBindings: Win32Bindings | null | undefined
 
@@ -153,6 +164,8 @@ interface TrackedWindowState {
   lastEdgeKey: string
   dockHiddenByIconic: boolean
   isBorderless: boolean
+  lockAspectRatio: boolean
+  canonicalAspectRatio: number | null
   isFullscreen: boolean
   attachedSide: 'left' | 'right'
   lastActivityAt: number
@@ -224,6 +237,8 @@ export class Win32WindowTracker {
       lastEdgeKey: '',
       dockHiddenByIconic: false,
       isBorderless: options.isBorderless,
+      lockAspectRatio: options.lockAspectRatio,
+      canonicalAspectRatio: null,
       isFullscreen: false,
       attachedSide: 'right',
       lastActivityAt: Date.now(),
@@ -264,11 +279,14 @@ export class Win32WindowTracker {
       const [left, top, right, bottom] = rectBuf
       if (right <= left || bottom <= top) return
 
+      const physW = right - left
+      const physH = bottom - top
+
       const dipRect = screen.screenToDipRect(dockWin, {
         x: left,
         y: top,
-        width: right - left,
-        height: bottom - top
+        width: physW,
+        height: physH
       })
       state.lastWinDipRect = dipRect
 
@@ -281,6 +299,16 @@ export class Win32WindowTracker {
         options.onFullscreenChanged?.(isFs)
         state.lastRectKey = ''
         state.lastEdgeKey = ''
+      }
+
+      if (!state.manipulating && !isFs) {
+        const obsRatio = physW / physH
+        if (
+          state.canonicalAspectRatio === null ||
+          Math.abs(obsRatio - state.canonicalAspectRatio) / state.canonicalAspectRatio > 0.05
+        ) {
+          state.canonicalAspectRatio = obsRatio
+        }
       }
 
       // Sync 4 thin edge resize/drag strips around borderless windowed scrcpy
@@ -486,6 +514,11 @@ export class Win32WindowTracker {
     }
     const startCursorX = ptBuf[0]
     const startCursorY = ptBuf[1]
+    const startW = Math.max(1, startRect.right - startRect.left)
+    const startH = Math.max(1, startRect.bottom - startRect.top)
+    const aspectRatio = state.lockAspectRatio
+      ? (state.canonicalAspectRatio ?? startW / startH)
+      : undefined
     state.lastActivityAt = Date.now()
 
     const timer = setInterval(() => {
@@ -506,7 +539,8 @@ export class Win32WindowTracker {
         ptBuf[1] - startCursorY,
         mode,
         240,
-        240
+        240,
+        aspectRatio
       )
       win32.SetWindowPos(
         state.hwnd,
@@ -552,6 +586,57 @@ export class Win32WindowTracker {
     }, 30)
     state.lastActivityAt = Date.now()
     return true
+  }
+
+  private sendAltShortcut(
+    sessionId: string,
+    vk: number,
+    scanCode: number,
+    extended: boolean
+  ): boolean {
+    const win32 = loadWin32Bindings()
+    const state = this.tracks.get(sessionId)
+    if (!win32 || !state?.hwnd || !win32.IsWindow(state.hwnd)) return false
+    if (win32.IsIconic(state.hwnd)) {
+      win32.ShowWindow(state.hwnd, SW_RESTORE)
+    }
+    win32.PostMessageW(
+      state.hwnd,
+      WM_SYSKEYDOWN,
+      VK_MENU,
+      buildWin32KeyLParam(SCAN_LALT, { altDown: true })
+    )
+    win32.PostMessageW(
+      state.hwnd,
+      WM_SYSKEYDOWN,
+      vk,
+      buildWin32KeyLParam(scanCode, { extended, altDown: true })
+    )
+    win32.PostMessageW(
+      state.hwnd,
+      WM_SYSKEYUP,
+      vk,
+      buildWin32KeyLParam(scanCode, { extended, altDown: true, keyUp: true })
+    )
+    win32.PostMessageW(
+      state.hwnd,
+      WM_KEYUP,
+      VK_MENU,
+      buildWin32KeyLParam(SCAN_LALT, { keyUp: true })
+    )
+    state.lastActivityAt = Date.now()
+    return true
+  }
+
+  rotateDisplay(sessionId: string, direction: 'left' | 'right' = 'right'): boolean {
+    if (direction === 'left') {
+      return this.sendAltShortcut(sessionId, VK_LEFT, SCAN_LEFT, true)
+    }
+    return this.sendAltShortcut(sessionId, VK_RIGHT, SCAN_RIGHT, true)
+  }
+
+  rotateDeviceScreen(sessionId: string): boolean {
+    return this.sendAltShortcut(sessionId, VK_R, SCAN_R, false)
   }
 
   stopTracking(sessionId: string): void {

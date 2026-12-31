@@ -150,18 +150,36 @@ export function AppLauncherView() {
                 </span>
                 <div className="h-3.5 w-px bg-[var(--border-hairline)]" />
                 <select
-                  value={`${vd.width}x${vd.height}`}
+                  value={
+                    vd.useNativeDisplay ||
+                    !VIRTUAL_DISPLAY_SIZE_PRESETS.some(
+                      (p) => !p.useNativeDisplay && `${p.width}x${p.height}` === `${vd.width}x${vd.height}`
+                    )
+                      ? 'native'
+                      : `${vd.width}x${vd.height}`
+                  }
+                  title={t.apps.sizePresetTip}
                   onChange={(e) => {
+                    if (e.target.value === 'native') {
+                      void updateVd({ useNativeDisplay: true, flexDisplay: false })
+                      return
+                    }
                     const preset = VIRTUAL_DISPLAY_SIZE_PRESETS.find(
-                      (p) => `${p.width}x${p.height}` === e.target.value
+                      (p) => !p.useNativeDisplay && `${p.width}x${p.height}` === e.target.value
                     )
                     if (preset) {
-                      void updateVd({ width: preset.width, height: preset.height, dpi: preset.dpi })
+                      void updateVd({
+                        useNativeDisplay: false,
+                        width: preset.width,
+                        height: preset.height,
+                        dpi: preset.dpi
+                      })
                     }
                   }}
                   className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-1 text-[12px] text-[var(--text-primary)] tabular-nums"
                 >
-                  <option value="540x960">{t.apps.sizePhone}</option>
+                  <option value="native">{t.apps.sizeNative}</option>
+                  <option value="1080x1920">{t.apps.sizePhone}</option>
                   <option value="1024x768">{t.apps.sizeDesktop}</option>
                   <option value="1280x800">{t.apps.sizeTablet}</option>
                 </select>
@@ -170,16 +188,54 @@ export function AppLauncherView() {
               <div className="flex flex-wrap items-center gap-2 text-[12px]">
                 {(
                   [
-                    { key: 'flexDisplay', label: t.apps.flexDisplay, val: vd.flexDisplay },
-                    { key: 'preserveOnClose', label: t.apps.preserveOnClose, val: vd.preserveOnClose },
-                    { key: 'desktopMode', label: t.apps.desktopMode, val: vd.desktopMode },
-                    { key: 'forceRestartApp', label: t.apps.forceRestart, val: vd.forceRestartApp }
+                    {
+                      key: 'flexDisplay',
+                      label: t.apps.flexDisplay,
+                      tip: t.apps.flexDisplayTip,
+                      val: vd.flexDisplay && !vd.useNativeDisplay
+                    },
+                    {
+                      key: 'preserveOnClose',
+                      label: t.apps.preserveOnClose,
+                      tip: t.apps.preserveOnCloseTip,
+                      val: vd.preserveOnClose
+                    },
+                    {
+                      key: 'desktopMode',
+                      label: t.apps.desktopMode,
+                      tip: t.apps.desktopModeTip,
+                      val: vd.desktopMode
+                    },
+                    {
+                      key: 'forceRestartApp',
+                      label: t.apps.forceRestart,
+                      tip: t.apps.forceRestartTip,
+                      val: vd.forceRestartApp
+                    }
                   ] as const
                 ).map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => void updateVd({ [opt.key]: !opt.val })}
+                    title={opt.tip}
+                    onClick={() => {
+                      if (opt.key === 'flexDisplay') {
+                        if (!opt.val && vd.useNativeDisplay) {
+                          const desktop = VIRTUAL_DISPLAY_SIZE_PRESETS.find((p) => p.id === 'desktop')
+                          void updateVd({
+                            useNativeDisplay: false,
+                            width: desktop?.width ?? 1024,
+                            height: desktop?.height ?? 768,
+                            dpi: desktop?.dpi ?? 180,
+                            flexDisplay: true
+                          })
+                          return
+                        }
+                        void updateVd({ flexDisplay: !opt.val })
+                        return
+                      }
+                      void updateVd({ [opt.key]: !opt.val })
+                    }}
                     className={`rounded-md border px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                       opt.val
                         ? 'border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent)]'

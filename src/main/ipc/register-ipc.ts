@@ -7,6 +7,7 @@ import type {
   DockContext,
   MirrorOptions,
   MirrorPresetId,
+  RotateDirection,
   VirtualDisplayOptions,
   WindowManipulationMode
 } from '@shared/types'
@@ -92,7 +93,14 @@ export function registerIpcHandlers(services: AppServices): void {
   ipcMain.handle(IPC.DEVICES_COLLAPSE_NOTIFICATIONS, (_e, serial: string) =>
     adbService.collapseNotifications(serial)
   )
-  ipcMain.handle(IPC.DEVICES_ROTATE, (_e, serial: string) => adbService.rotateDevice(serial))
+  ipcMain.handle(IPC.DEVICES_ROTATE, (_e, serial: string) => {
+    const active = sessionManager.findActiveVisualSessionForSerial(serial)
+    if (active) {
+      sessionManager.rotateSessionView(active.id, 'right')
+      return
+    }
+    return adbService.rotateDevice(serial)
+  })
   ipcMain.handle(IPC.DEVICES_TOGGLE_SCREEN, (_e, serial: string, screenOff: boolean) =>
     adbService.toggleScreenPower(serial, screenOff)
   )
@@ -149,6 +157,14 @@ export function registerIpcHandlers(services: AppServices): void {
   )
   ipcMain.handle(IPC.SESSIONS_TOGGLE_FULLSCREEN, (_e, sessionId: string) =>
     sessionManager.toggleSessionFullscreen(sessionId)
+  )
+  ipcMain.handle(
+    IPC.SESSIONS_ROTATE_VIEW,
+    (_e, sessionId: string, direction: RotateDirection = 'right') =>
+      sessionManager.rotateSessionView(sessionId, direction)
+  )
+  ipcMain.handle(IPC.SESSIONS_ROTATE_DEVICE, (_e, sessionId: string) =>
+    sessionManager.rotateSessionDevice(sessionId)
   )
   ipcMain.handle(IPC.SESSIONS_START_RECORDING, (_e, serial: string, includeAudio?: boolean) =>
     sessionManager.startRecording(serial, includeAudio)

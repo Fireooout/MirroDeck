@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildWin32KeyLParam,
   computeManipulatedRect,
   isPointInDockRevealZone,
   isPointInRect,
@@ -122,5 +123,58 @@ describe('window-geometry helpers', () => {
     expect(shouldAutoHideDock(5000, 0, 5, true, false)).toBe(true)
     expect(shouldAutoHideDock(9000, 0, 5, true, true)).toBe(false)
     expect(shouldAutoHideDock(9000, 0, 5, false, false)).toBe(false)
+  })
+
+  it('locks aspect ratio across all 8 resize directions and ignores it for move', () => {
+    const start = { left: 100, top: 100, right: 460, bottom: 900 } // 360x800 (ratio = 0.45)
+    const ratio = 360 / 800
+
+    expect(computeManipulatedRect(start, 30, -20, 'move', 240, 240, ratio)).toEqual({
+      left: 130,
+      top: 80,
+      right: 490,
+      bottom: 880
+    })
+
+    const e = computeManipulatedRect(start, 90, 0, 'e', 240, 240, ratio)
+    expect(e).toEqual({ left: 100, top: 100, right: 550, bottom: 1100 })
+
+    const w = computeManipulatedRect(start, -90, 0, 'w', 240, 240, ratio)
+    expect(w).toEqual({ left: 10, top: 100, right: 460, bottom: 1100 })
+
+    const s = computeManipulatedRect(start, 0, 200, 's', 240, 240, ratio)
+    expect(s).toEqual({ left: 100, top: 100, right: 550, bottom: 1100 })
+
+    const n = computeManipulatedRect(start, 0, -200, 'n', 240, 240, ratio)
+    expect(n).toEqual({ left: 100, top: -100, right: 550, bottom: 900 })
+
+    const se = computeManipulatedRect(start, 90, 40, 'se', 240, 240, ratio)
+    expect(se).toEqual({ left: 100, top: 100, right: 550, bottom: 1100 })
+
+    const sw = computeManipulatedRect(start, -18, 200, 'sw', 240, 240, ratio)
+    expect(sw).toEqual({ left: 10, top: 100, right: 460, bottom: 1100 })
+
+    const ne = computeManipulatedRect(start, 90, -20, 'ne', 240, 240, ratio)
+    expect(ne).toEqual({ left: 100, top: -100, right: 550, bottom: 900 })
+
+    const nw = computeManipulatedRect(start, -10, -200, 'nw', 240, 240, ratio)
+    expect(nw).toEqual({ left: 10, top: -100, right: 460, bottom: 900 })
+
+    // Clamping preserves exact aspect ratio (effectiveMinW=240, effectiveMinH=ceil(240/0.45)=534)
+    const clamped = computeManipulatedRect(start, -500, 0, 'e', 240, 240, ratio)
+    expect(clamped.right - clamped.left).toBe(240)
+    expect(clamped.bottom - clamped.top).toBe(534)
+  })
+
+  it('builds unsigned Win32 key lParam bitmasks accurately for SDL3 Alt shortcuts', () => {
+    expect(buildWin32KeyLParam(0x38, { altDown: true })).toBe(0x20380001)
+    expect(buildWin32KeyLParam(0x4d, { extended: true, altDown: true })).toBe(0x214d0001)
+    expect(buildWin32KeyLParam(0x4d, { extended: true, altDown: true, keyUp: true })).toBe(
+      0xe14d0001
+    )
+    expect(buildWin32KeyLParam(0x4b, { extended: true, altDown: true })).toBe(0x214b0001)
+    expect(buildWin32KeyLParam(0x38, { keyUp: true })).toBe(0xc0380001)
+    expect(buildWin32KeyLParam(0x13, { altDown: true })).toBe(0x20130001)
+    expect(buildWin32KeyLParam(0x13, { altDown: true, keyUp: true })).toBe(0xe0130001)
   })
 })

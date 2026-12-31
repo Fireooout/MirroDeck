@@ -9,6 +9,7 @@ export type AudioSource = 'output' | 'playback' | 'mic'
 export type MirrorPresetId = 'balanced' | 'ultra' | 'power-saver' | 'audio-only' | 'custom'
 export type SessionKind = 'screen' | 'virtual-app' | 'audio'
 export type ConnectionType = 'usb' | 'wifi'
+export type RotateDirection = 'left' | 'right'
 export type WindowManipulationMode =
   | 'move'
   | 'n'
@@ -79,6 +80,7 @@ export interface MirrorOptions {
 }
 
 export interface VirtualDisplayOptions {
+  useNativeDisplay: boolean
   flexDisplay: boolean
   width: number
   height: number
@@ -253,6 +255,8 @@ export interface MirroDeckApi {
   toggleSessionTop: (sessionId: string) => Promise<boolean>
   toggleSessionScreenOff: (sessionId: string) => Promise<boolean>
   toggleSessionFullscreen: (sessionId: string) => Promise<boolean>
+  rotateSessionView: (sessionId: string, direction?: RotateDirection) => Promise<boolean>
+  rotateSessionDevice: (sessionId: string) => Promise<boolean>
   startRecording: (serial: string, includeAudio?: boolean) => Promise<{ recordingPath: string }>
   stopRecording: (serial: string) => Promise<MediaItem | null>
 

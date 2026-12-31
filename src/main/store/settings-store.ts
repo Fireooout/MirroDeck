@@ -13,7 +13,7 @@ function createDefaultSettings(): AppSettings {
   const pictures = app.getPath('pictures')
   const videos = app.getPath('videos')
   return {
-    settingsVersion: 3,
+    settingsVersion: 4,
     theme: 'system',
     locale: 'system',
     closeToTray: true,
@@ -53,10 +53,12 @@ export class SettingsStore {
       const prevVersion = raw.settingsVersion ?? 1
       const needsV2Migration = prevVersion < 2
       const needsV3Migration = prevVersion < 3
+      const needsV4Migration = prevVersion < 4
+      const rawVd = raw.virtualDisplayDefaults
       const merged: AppSettings = {
         ...defaults,
         ...raw,
-        settingsVersion: 3,
+        settingsVersion: 4,
         theme: needsV2Migration ? 'system' : (raw.theme ?? defaults.theme),
         locale: needsV2Migration ? 'system' : (raw.locale ?? defaults.locale),
         dockAutoHide: raw.dockAutoHide ?? true,
@@ -67,10 +69,20 @@ export class SettingsStore {
               ...defaults.defaultOptions,
               ...(raw.defaultOptions ?? {})
             },
-        virtualDisplayDefaults: {
-          ...defaults.virtualDisplayDefaults,
-          ...(raw.virtualDisplayDefaults ?? {})
-        },
+        virtualDisplayDefaults: needsV4Migration
+          ? {
+              ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+              preserveOnClose: rawVd?.preserveOnClose ?? DEFAULT_VIRTUAL_DISPLAY_OPTIONS.preserveOnClose,
+              desktopMode: rawVd?.desktopMode ?? DEFAULT_VIRTUAL_DISPLAY_OPTIONS.desktopMode,
+              forceRestartApp: rawVd?.forceRestartApp ?? DEFAULT_VIRTUAL_DISPLAY_OPTIONS.forceRestartApp,
+              noSystemDecorations:
+                rawVd?.noSystemDecorations ?? DEFAULT_VIRTUAL_DISPLAY_OPTIONS.noSystemDecorations
+            }
+          : {
+              ...defaults.virtualDisplayDefaults,
+              ...(rawVd ?? {}),
+              useNativeDisplay: rawVd?.useNativeDisplay ?? true
+            },
         devicePresets: raw.devicePresets ?? {},
         deviceOverrides: raw.deviceOverrides ?? {},
         favoriteApps: raw.favoriteApps ?? {},
@@ -78,7 +90,7 @@ export class SettingsStore {
           ? raw.savedWirelessDevices
           : []
       }
-      if (needsV2Migration || needsV3Migration) {
+      if (needsV2Migration || needsV3Migration || needsV4Migration) {
         this.settings = merged
         this.persist()
       }

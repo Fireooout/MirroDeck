@@ -77,10 +77,11 @@ export const MIRROR_PRESETS: Record<Exclude<MirrorPresetId, 'custom'>, MirrorOpt
 }
 
 export const DEFAULT_VIRTUAL_DISPLAY_OPTIONS: VirtualDisplayOptions = {
-  flexDisplay: true,
-  width: 540,
-  height: 960,
-  dpi: 240,
+  useNativeDisplay: true,
+  flexDisplay: false,
+  width: 1080,
+  height: 1920,
+  dpi: 420,
   preserveOnClose: true,
   desktopMode: false,
   forceRestartApp: false,
@@ -88,10 +89,20 @@ export const DEFAULT_VIRTUAL_DISPLAY_OPTIONS: VirtualDisplayOptions = {
 }
 
 export const VIRTUAL_DISPLAY_SIZE_PRESETS = [
-  { id: 'phone', width: 540, height: 960, dpi: 240 },
-  { id: 'desktop', width: 1024, height: 768, dpi: 180 },
-  { id: 'tablet', width: 1280, height: 800, dpi: 200 }
+  { id: 'native', useNativeDisplay: true, width: 0, height: 0, dpi: 0 },
+  { id: 'phone', useNativeDisplay: false, width: 1080, height: 1920, dpi: 420 },
+  { id: 'desktop', useNativeDisplay: false, width: 1024, height: 768, dpi: 180 },
+  { id: 'tablet', useNativeDisplay: false, width: 1280, height: 800, dpi: 200 }
 ] as const
+
+export function resolveVirtualDisplayEffectiveMode(vd: VirtualDisplayOptions): {
+  effectiveNative: boolean
+  effectiveFlex: boolean
+} {
+  const effectiveNative = Boolean(vd.useNativeDisplay || vd.width <= 0 || vd.height <= 0)
+  const effectiveFlex = Boolean(vd.flexDisplay && !effectiveNative)
+  return { effectiveNative, effectiveFlex }
+}
 
 export function getPresetOptions(presetId: MirrorPresetId, fallback: MirrorOptions): MirrorOptions {
   if (presetId === 'custom') {

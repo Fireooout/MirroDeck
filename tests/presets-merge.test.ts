@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_MIRROR_OPTIONS, resolveLocale, resolveMirrorOptions } from '../src/shared/presets'
+import {
+  BASE_MIRROR_OPTIONS,
+  DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+  VIRTUAL_DISPLAY_SIZE_PRESETS,
+  resolveLocale,
+  resolveMirrorOptions,
+  resolveVirtualDisplayEffectiveMode
+} from '../src/shared/presets'
 
 describe('resolveMirrorOptions', () => {
   it('merges preset defaults with per-device overrides', () => {
@@ -39,5 +46,59 @@ describe('resolveMirrorOptions', () => {
     expect(resolveLocale('system', 'ja-JP')).toBe('en-US')
     expect(resolveLocale('en-US', 'zh-CN')).toBe('en-US')
     expect(resolveLocale('zh-CN', 'en-US')).toBe('zh-CN')
+  })
+
+  it('defaults virtual display to native phone ratio and resolves effective mode safely', () => {
+    expect(DEFAULT_VIRTUAL_DISPLAY_OPTIONS.useNativeDisplay).toBe(true)
+    expect(DEFAULT_VIRTUAL_DISPLAY_OPTIONS.flexDisplay).toBe(false)
+    expect(DEFAULT_VIRTUAL_DISPLAY_OPTIONS.width).toBe(1080)
+    expect(DEFAULT_VIRTUAL_DISPLAY_OPTIONS.height).toBe(1920)
+    expect(DEFAULT_VIRTUAL_DISPLAY_OPTIONS.dpi).toBe(420)
+    expect(VIRTUAL_DISPLAY_SIZE_PRESETS.map((p) => p.id)).toEqual([
+      'native',
+      'phone',
+      'desktop',
+      'tablet'
+    ])
+
+    expect(resolveVirtualDisplayEffectiveMode(DEFAULT_VIRTUAL_DISPLAY_OPTIONS)).toEqual({
+      effectiveNative: true,
+      effectiveFlex: false
+    })
+    expect(
+      resolveVirtualDisplayEffectiveMode({
+        ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+        useNativeDisplay: true,
+        flexDisplay: true
+      })
+    ).toEqual({
+      effectiveNative: true,
+      effectiveFlex: false
+    })
+    expect(
+      resolveVirtualDisplayEffectiveMode({
+        ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+        useNativeDisplay: false,
+        flexDisplay: true,
+        width: 1024,
+        height: 768,
+        dpi: 180
+      })
+    ).toEqual({
+      effectiveNative: false,
+      effectiveFlex: true
+    })
+    expect(
+      resolveVirtualDisplayEffectiveMode({
+        ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+        useNativeDisplay: false,
+        flexDisplay: true,
+        width: 0,
+        height: 0
+      })
+    ).toEqual({
+      effectiveNative: true,
+      effectiveFlex: false
+    })
   })
 })

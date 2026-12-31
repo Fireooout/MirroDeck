@@ -51,27 +51,91 @@ describe('buildScrcpyArgs', () => {
     expect(args.some((a) => a.startsWith('--audio-source='))).toBe(false)
   })
 
-  it('builds virtual display flex app window args and enforces vd-desktop-mode mutual exclusion', () => {
+  it('builds default native virtual display args with letterbox fit and max-size preserved', () => {
     const args = buildScrcpyArgs('SER4', BASE_MIRROR_OPTIONS, {
+      windowTitle: 'MirroDeck · WeChat',
+      virtualDisplay: {
+        packageName: 'com.tencent.mm',
+        options: {
+          ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS
+        }
+      }
+    })
+    expect(args).toContain('--new-display')
+    expect(args.some((a) => a.startsWith('--new-display='))).toBe(false)
+    expect(args).toContain('--render-fit=letterbox')
+    expect(args).toContain('--max-size=1600')
+    expect(args).not.toContain('--flex-display')
+    expect(args).toContain('--start-app=com.tencent.mm')
+    expect(args).toContain('--no-vd-destroy-content')
+    expect(args).toContain('--display-ime-policy=local')
+  })
+
+  it('builds fixed custom virtual display args with letterbox fit and max-size preserved', () => {
+    const args = buildScrcpyArgs('SER4B', BASE_MIRROR_OPTIONS, {
+      windowTitle: 'MirroDeck · Hongguo',
+      virtualDisplay: {
+        packageName: 'com.phoenix.read',
+        options: {
+          ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+          useNativeDisplay: false,
+          flexDisplay: false,
+          width: 1080,
+          height: 1920,
+          dpi: 420
+        }
+      }
+    })
+    expect(args).toContain('--new-display=1080x1920/420')
+    expect(args).toContain('--render-fit=letterbox')
+    expect(args).toContain('--max-size=1600')
+    expect(args).not.toContain('--flex-display')
+  })
+
+  it('builds flex virtual display args, omits max-size, and enforces vd-desktop-mode exclusion', () => {
+    const args = buildScrcpyArgs('SER4C', BASE_MIRROR_OPTIONS, {
       windowTitle: 'MirroDeck · Settings',
       virtualDisplay: {
         packageName: 'com.android.settings',
         options: {
           ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+          useNativeDisplay: false,
           flexDisplay: true,
+          width: 1024,
+          height: 768,
+          dpi: 180,
           desktopMode: true,
           noSystemDecorations: true,
           forceRestartApp: true
         }
       }
     })
-    expect(args).toContain('--new-display=540x960/240')
+    expect(args).toContain('--new-display=1024x768/180')
     expect(args).toContain('--flex-display')
+    expect(args.some((a) => a.startsWith('--max-size='))).toBe(false)
+    expect(args).not.toContain('--render-fit=letterbox')
     expect(args).toContain('--start-app=+com.android.settings')
     expect(args).toContain('--no-vd-destroy-content')
     expect(args).toContain('--display-ime-policy=local')
     expect(args).toContain('--vd-desktop-mode')
     expect(args).not.toContain('--no-vd-system-decorations')
+  })
+
+  it('ignores flexDisplay when useNativeDisplay is true', () => {
+    const args = buildScrcpyArgs('SER4D', BASE_MIRROR_OPTIONS, {
+      virtualDisplay: {
+        packageName: 'com.tencent.mm',
+        options: {
+          ...DEFAULT_VIRTUAL_DISPLAY_OPTIONS,
+          useNativeDisplay: true,
+          flexDisplay: true
+        }
+      }
+    })
+    expect(args).toContain('--new-display')
+    expect(args).toContain('--render-fit=letterbox')
+    expect(args).toContain('--max-size=1600')
+    expect(args).not.toContain('--flex-display')
   })
 
   it('builds headless recording args with optional audio', () => {

@@ -20,7 +20,8 @@ export function computeManipulatedRect(
   dy: number,
   mode: WindowManipulationMode,
   minWidth = 240,
-  minHeight = 240
+  minHeight = 240,
+  aspectRatio?: number
 ): RectBounds {
   let { left, top, right, bottom } = startRect
 
@@ -31,6 +32,54 @@ export function computeManipulatedRect(
       right: right + dx,
       bottom: bottom + dy
     }
+  }
+
+  if (aspectRatio && aspectRatio > 0) {
+    const startW = Math.max(1, startRect.right - startRect.left)
+    const startH = Math.max(1, startRect.bottom - startRect.top)
+    const effectiveMinW = Math.max(minWidth, Math.ceil(minHeight * aspectRatio))
+    const effectiveMinH = Math.max(minHeight, Math.ceil(minWidth / aspectRatio))
+
+    let nextW = startW
+    let nextH = startH
+
+    if (mode === 'e' || mode === 'w') {
+      const signedDx = mode === 'e' ? dx : -dx
+      nextW = Math.max(effectiveMinW, Math.round(startW + signedDx))
+      nextH = Math.max(effectiveMinH, Math.round(nextW / aspectRatio))
+    } else if (mode === 's' || mode === 'n') {
+      const signedDy = mode === 's' ? dy : -dy
+      nextH = Math.max(effectiveMinH, Math.round(startH + signedDy))
+      nextW = Math.max(effectiveMinW, Math.round(nextH * aspectRatio))
+    } else {
+      const signedDx = mode.includes('e') ? dx : -dx
+      const signedDy = mode.includes('s') ? dy : -dy
+      if (Math.abs(signedDx) / startW >= Math.abs(signedDy) / startH) {
+        nextW = Math.max(effectiveMinW, Math.round(startW + signedDx))
+        nextH = Math.max(effectiveMinH, Math.round(nextW / aspectRatio))
+      } else {
+        nextH = Math.max(effectiveMinH, Math.round(startH + signedDy))
+        nextW = Math.max(effectiveMinW, Math.round(nextH * aspectRatio))
+      }
+    }
+
+    if (mode.includes('w')) {
+      left = startRect.right - nextW
+      right = startRect.right
+    } else {
+      left = startRect.left
+      right = startRect.left + nextW
+    }
+
+    if (mode.includes('n')) {
+      top = startRect.bottom - nextH
+      bottom = startRect.bottom
+    } else {
+      top = startRect.top
+      bottom = startRect.top + nextH
+    }
+
+    return { left, top, right, bottom }
   }
 
   if (mode.includes('w')) {
@@ -47,6 +96,17 @@ export function computeManipulatedRect(
   }
 
   return { left, top, right, bottom }
+}
+
+export function buildWin32KeyLParam(
+  scanCode: number,
+  opts: { extended?: boolean; altDown?: boolean; keyUp?: boolean } = {}
+): number {
+  let lParam = 1 | ((scanCode & 0xff) << 16)
+  if (opts.extended) lParam |= 1 << 24
+  if (opts.altDown) lParam |= 1 << 29
+  if (opts.keyUp) lParam |= (1 << 30) | (1 << 31)
+  return lParam >>> 0
 }
 
 export function isPointInRect(

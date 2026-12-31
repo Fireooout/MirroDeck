@@ -7,7 +7,7 @@ import type { SettingsStore } from '../store/settings-store'
 import { IPC } from '@shared/ipc-channels'
 
 const DOCK_WIDTH = 52
-const DOCK_HEIGHT_EXPANDED = 556
+const DOCK_HEIGHT_EXPANDED = 588
 const DOCK_HEIGHT_COLLAPSED = 52
 const EDGE_SIDES: EdgeSide[] = ['top', 'bottom', 'left', 'right']
 
@@ -182,6 +182,7 @@ export class WindowManager {
     pid: number,
     windowTitle: string,
     isBorderless: boolean,
+    lockAspectRatio: boolean,
     onFullscreenChanged?: (isFullscreen: boolean) => void
   ): void {
     this.destroyDockForSession(sessionId)
@@ -277,6 +278,7 @@ export class WindowManager {
         pid,
         expectedTitle: windowTitle,
         isBorderless,
+        lockAspectRatio,
         getDockWindow: () => this.dockWindows.get(sessionId) ?? null,
         getEdgeWindows: () => this.edgeWindows.get(sessionId) ?? null,
         getPlacement: (): DockPlacement => this.settingsStore.get().dockPlacement,

@@ -53,12 +53,13 @@ if (!gotLock) {
     mediaService,
     tracker,
     {
-      onCreateDock: (sessionId, pid, title, isBorderless, onFullscreenChanged) =>
+      onCreateDock: (sessionId, pid, title, isBorderless, lockAspectRatio, onFullscreenChanged) =>
         windowManager.createDockForSession(
           sessionId,
           pid,
           title,
           isBorderless,
+          lockAspectRatio,
           onFullscreenChanged
         ),
       onDestroyDock: (sessionId) => windowManager.destroyDockForSession(sessionId),

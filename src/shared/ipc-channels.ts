@@ -33,6 +33,8 @@ export const IPC = {
   SESSIONS_TOGGLE_TOP: 'sessions:toggle-top',
   SESSIONS_TOGGLE_SCREEN_OFF: 'sessions:toggle-screen-off',
   SESSIONS_TOGGLE_FULLSCREEN: 'sessions:toggle-fullscreen',
+  SESSIONS_ROTATE_VIEW: 'sessions:rotate-view',
+  SESSIONS_ROTATE_DEVICE: 'sessions:rotate-device',
   SESSIONS_START_RECORDING: 'sessions:start-recording',
   SESSIONS_STOP_RECORDING: 'sessions:stop-recording',
 

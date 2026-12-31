@@ -10,6 +10,7 @@ import type {
   MirrorOptions,
   MirrorPresetId,
   MirrorSession,
+  RotateDirection,
   ToastPayload,
   TransferProgressEvent,
   VirtualDisplayOptions,
@@ -79,6 +80,10 @@ const api: MirroDeckApi = {
     ipcRenderer.invoke(IPC.SESSIONS_TOGGLE_SCREEN_OFF, sessionId),
   toggleSessionFullscreen: (sessionId: string) =>
     ipcRenderer.invoke(IPC.SESSIONS_TOGGLE_FULLSCREEN, sessionId),
+  rotateSessionView: (sessionId: string, direction: RotateDirection = 'right') =>
+    ipcRenderer.invoke(IPC.SESSIONS_ROTATE_VIEW, sessionId, direction),
+  rotateSessionDevice: (sessionId: string) =>
+    ipcRenderer.invoke(IPC.SESSIONS_ROTATE_DEVICE, sessionId),
   startRecording: (serial: string, includeAudio?: boolean) =>
     ipcRenderer.invoke(IPC.SESSIONS_START_RECORDING, serial, includeAudio),
   stopRecording: (serial: string) => ipcRenderer.invoke(IPC.SESSIONS_STOP_RECORDING, serial),

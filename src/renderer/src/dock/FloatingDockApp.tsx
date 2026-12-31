@@ -6,6 +6,7 @@ import {
   Sun,
   Pin,
   RotateCw,
+  MonitorSmartphone,
   Volume2,
   Volume1,
   Bell,
@@ -30,12 +31,14 @@ function DockButton({
   active,
   danger,
   onClick,
+  onContextMenu,
   children
 }: {
   title: string
   active?: boolean
   danger?: boolean
   onClick: () => void
+  onContextMenu?: (e: React.MouseEvent) => void
   children: React.ReactNode
 }) {
   return (
@@ -43,7 +46,8 @@ function DockButton({
       type="button"
       title={title}
       onClick={onClick}
-      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer ${
+      onContextMenu={onContextMenu}
+      className={`flex h-7 w-7 items-center justify-center rounded-lg transition-all cursor-pointer ${
         danger
           ? 'text-[var(--danger)] hover:bg-[var(--danger-soft)]'
           : active
@@ -179,7 +183,7 @@ export function FloatingDockApp() {
         )}
 
         {!collapsed ? (
-          <div className="flex flex-col items-center gap-1 pt-0.5">
+          <div className="flex flex-col items-center gap-0.5 pt-0.5">
             <DockButton
               title={t.dock.screenshot}
               active={shotFlash}
@@ -241,12 +245,25 @@ export function FloatingDockApp() {
             </DockButton>
 
             <DockButton
-              title={t.dock.rotate}
+              title={t.dock.rotateView}
               onClick={() => {
-                if (serial) void window.mirrodeck.rotateDevice(serial)
+                if (sessionId) void window.mirrodeck.rotateSessionView(sessionId, 'right')
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                if (sessionId) void window.mirrodeck.rotateSessionView(sessionId, 'left')
               }}
             >
               <RotateCw className="h-3.5 w-3.5" />
+            </DockButton>
+
+            <DockButton
+              title={t.dock.rotateDevice}
+              onClick={() => {
+                if (sessionId) void window.mirrodeck.rotateSessionDevice(sessionId)
+              }}
+            >
+              <MonitorSmartphone className="h-3.5 w-3.5" />
             </DockButton>
 
             <DockButton

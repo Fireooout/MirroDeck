@@ -7,9 +7,10 @@ import type {
   MirrorOptions,
   MirrorPresetId,
   MirrorSession,
+  RotateDirection,
   VirtualDisplayOptions
 } from '@shared/types'
-import { resolveMirrorOptions } from '@shared/presets'
+import { resolveMirrorOptions, resolveVirtualDisplayEffectiveMode } from '@shared/presets'
 import type { EngineManager } from '../engine/engine-manager'
 import type { AdbService } from '../adb/adb-service'
 import type { SettingsStore } from '../store/settings-store'
@@ -49,6 +50,7 @@ export class ScrcpySessionManager {
         pid: number,
         windowTitle: string,
         isBorderless: boolean,
+        lockAspectRatio: boolean,
         onFullscreenChanged: (isFullscreen: boolean) => void
       ) => void
       onDestroyDock: (sessionId: string) => void
@@ -95,7 +97,7 @@ export class ScrcpySessionManager {
         MirrorSession,
         'appPackage' | 'appName' | 'isAlwaysOnTop' | 'isScreenOff' | 'isBorderless'
       >
-    >
+    > & { lockAspectRatio?: boolean }
   ): MirrorSession {
     const { scrcpyPath, cwd } = this.getScrcpyPathAndCwd()
     const device = this.adbService.getDevice(serial)
@@ -148,12 +150,19 @@ export class ScrcpySessionManager {
     })
 
     if (kind !== 'audio' && child.pid) {
-      this.dockHooks.onCreateDock(id, child.pid, windowTitle, info.isBorderless, (isFs) => {
-        const current = this.sessions.get(id)
-        if (!current || current.info.isFullscreen === isFs) return
-        current.info.isFullscreen = isFs
-        this.emit()
-      })
+      this.dockHooks.onCreateDock(
+        id,
+        child.pid,
+        windowTitle,
+        info.isBorderless,
+        extra.lockAspectRatio ?? true,
+        (isFs) => {
+          const current = this.sessions.get(id)
+          if (!current || current.info.isFullscreen === isFs) return
+          current.info.isFullscreen = isFs
+          this.emit()
+        }
+      )
     }
 
     this.emit()
@@ -181,7 +190,8 @@ export class ScrcpySessionManager {
     return this.spawnSessionProcess(serial, kind, args, windowTitle, {
       isAlwaysOnTop: options.alwaysOnTop,
       isScreenOff: options.turnScreenOff,
-      isBorderless: options.windowBorderless && kind !== 'audio'
+      isBorderless: options.windowBorderless && kind !== 'audio',
+      lockAspectRatio: true
     })
   }
 
@@ -211,11 +221,14 @@ export class ScrcpySessionManager {
       }
     )
 
+    const { effectiveFlex } = resolveVirtualDisplayEffectiveMode(vdOptions)
+
     return this.spawnSessionProcess(serial, 'virtual-app', args, windowTitle, {
       appPackage: app.packageName,
       appName: app.label,
       isAlwaysOnTop: options.alwaysOnTop,
-      isBorderless: options.windowBorderless
+      isBorderless: options.windowBorderless,
+      lockAspectRatio: !effectiveFlex
     })
   }
 
@@ -282,6 +295,28 @@ export class ScrcpySessionManager {
     const entry = this.sessions.get(sessionId)
     if (!entry) return false
     return this.tracker.toggleFullscreen(sessionId)
+  }
+
+  rotateSessionView(sessionId: string, direction: RotateDirection = 'right'): boolean {
+    const entry = this.sessions.get(sessionId)
+    if (!entry || entry.info.kind === 'audio') return false
+    return this.tracker.rotateDisplay(sessionId, direction)
+  }
+
+  rotateSessionDevice(sessionId: string): boolean {
+    const entry = this.sessions.get(sessionId)
+    if (!entry || entry.info.kind === 'audio') return false
+    return this.tracker.rotateDeviceScreen(sessionId)
+  }
+
+  findActiveVisualSessionForSerial(serial: string): MirrorSession | undefined {
+    let fallback: MirrorSession | undefined
+    for (const { info } of this.sessions.values()) {
+      if (info.serial !== serial || info.kind === 'audio') continue
+      if (info.kind === 'screen') return { ...info }
+      if (!fallback) fallback = { ...info }
+    }
+    return fallback
   }
 
   setDockVisibleFlag(sessionId: string, visible: boolean): void {

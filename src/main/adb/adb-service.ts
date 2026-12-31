@@ -292,7 +292,19 @@ export class AdbService {
   }
 
   async rotateDevice(serial: string): Promise<void> {
+    // Never force-disable accelerometer_rotation (auto-rotate).
+    // Only cycle user_rotation when the user has already locked rotation manually;
+    // active mirroring sessions rotate via scrcpy v5.2 native shortcuts instead.
     try {
+      const autoRotate = (
+        await this.runAdb(
+          ['-s', serial, 'shell', 'settings', 'get', 'system', 'accelerometer_rotation'],
+          4000
+        )
+      ).trim()
+      if (autoRotate !== '0') {
+        return
+      }
       const current = (
         await this.runAdb(
           ['-s', serial, 'shell', 'settings', 'get', 'system', 'user_rotation'],
@@ -300,10 +312,6 @@ export class AdbService {
         )
       ).trim()
       const next = ((parseInt(current, 10) || 0) + 1) % 4
-      await this.runAdb(
-        ['-s', serial, 'shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'],
-        4000
-      )
       await this.runAdb(
         ['-s', serial, 'shell', 'settings', 'put', 'system', 'user_rotation', String(next)],
         4000

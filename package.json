@@ -1,6 +1,6 @@
 {
   "name": "mirrodeck",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "MirroDeck (镜台) — Modern, open-source Android screen mirroring & desktop fusion workbench powered by scrcpy v5.2.",
   "main": "./out/main/index.js",
   "author": "Fireooout",

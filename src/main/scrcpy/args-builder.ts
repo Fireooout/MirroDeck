@@ -1,4 +1,5 @@
 import type { MirrorOptions, VirtualDisplayOptions } from '@shared/types'
+import { resolveVirtualDisplayEffectiveMode } from '@shared/presets'
 
 export interface ScrcpyBuildMeta {
   windowTitle?: string
@@ -44,6 +45,11 @@ export function buildScrcpyArgs(
     return args
   }
 
+  // Resolve virtual display mode early so video encoding options stay compatible
+  const vdMode = meta.virtualDisplay
+    ? resolveVirtualDisplayEffectiveMode(meta.virtualDisplay.options)
+    : null
+
   // Video options
   if (options.noVideo) {
     args.push('--no-video')
@@ -53,7 +59,7 @@ export function buildScrcpyArgs(
   } else {
     args.push(`--video-codec=${options.videoCodec}`)
     args.push(`--video-bit-rate=${Math.max(1, Math.round(options.videoBitRateMbps))}M`)
-    if (options.maxSize > 0) {
+    if (options.maxSize > 0 && !vdMode?.effectiveFlex) {
       args.push(`--max-size=${options.maxSize}`)
     }
     if (options.maxFps > 0) {
@@ -79,13 +85,18 @@ export function buildScrcpyArgs(
     }
   }
 
-  // Virtual Display app window (scrcpy v5.2 flex-display & vd-desktop-mode)
-  if (meta.virtualDisplay) {
+  // Virtual Display app window (scrcpy v5.2 native/fixed/flex & vd-desktop-mode)
+  if (meta.virtualDisplay && vdMode) {
     const { options: vd, packageName } = meta.virtualDisplay
-    const dim = `${vd.width}x${vd.height}/${vd.dpi}`
-    args.push(`--new-display=${dim}`)
-    if (vd.flexDisplay) {
+    if (vdMode.effectiveNative) {
+      args.push('--new-display')
+    } else {
+      args.push(`--new-display=${vd.width}x${vd.height}/${vd.dpi}`)
+    }
+    if (vdMode.effectiveFlex) {
       args.push('--flex-display')
+    } else {
+      args.push('--render-fit=letterbox')
     }
     const appArg = vd.forceRestartApp ? `+${packageName}` : packageName
     args.push(`--start-app=${appArg}`)
