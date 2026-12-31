@@ -18,12 +18,14 @@ Traditional screen mirroring utilities are either visually dated or moving towar
 
 - **Ultra-Low-Latency Native Mirroring (`scrcpy v5.2`)**: Default GPU hardware decoding (SDL3), H.264 / H.265 / AV1 codecs, native Android 11+ low-latency audio forwarding, Android 13+ dual playback (`--audio-dup`), and bidirectional clipboard sync.
 - **Scenario Presets First**: Switch instantly between *Balanced*, *Ultra HD (120fps H.265)*, *Eco Office (screen-off)*, and *Audio Only*, with per-device advanced overrides tucked cleanly into a slide-over drawer.
-- **Magnetic Companion Floating Dock**: A frameless, translucent, non-focusable control pill that tracks your `scrcpy` window on Windows (via `koffi` + `user32.dll` with High-DPI conversion) and flips sides automatically near screen edges — screenshot, record with live timer, screen-off, always-on-top, rotate, volume, notifications, navigation keys, and drag-and-drop file/APK upload right onto the dock.
+- **Magnetic Companion Floating Dock**: A frameless, translucent, non-focusable control pill that tracks your `scrcpy` window on Windows (via `koffi` + `user32.dll` with High-DPI conversion) and flips sides automatically near screen edges — screenshot, record with live timer, screen-off, **fullscreen toggle**, always-on-top, rotate, volume, notifications, navigation keys, **manual hide button + 5-second idle auto-hide** (hover the window edge to wake), and drag-and-drop file/APK upload right onto the dock.
+- **Borderless Window Resize & Drag**: Even in borderless mode, thin edge strips preserve **8-direction edge/corner resizing**, a subtle top drag pill, Floating Dock grip dragging, and **`Alt + Left-Click-Drag`** window moving.
 - **Wireless Debugging QR Pairing**: Scan-to-pair QR code (`WIFI:T:ADB;...`) with automatic mDNS (`_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp`) discovery, plus 6-digit pairing code and one-click USB-to-Wi-Fi conversion.
 - **Virtual Display App Launcher**: Read installed apps via `scrcpy --list-apps` and launch any Android app as an independent, freely resizable desktop window using `scrcpy v5.2` flex displays (`--new-display` + `--flex-display`).
 - **Visual File Manager & Batch APK Installer**: Quick storage shortcuts, clickable breadcrumbs, progress-tracked `adb push/pull`, Explorer drag-and-drop upload, and automatic batch `.apk` installation.
 - **Media Gallery & Intact HD Recording**: Concurrent non-disruptive background recording (`mp4`/`mkv`) stopped gracefully with a Win32 `CTRL_C_EVENT` helper so MP4 headers finalize cleanly, alongside instant screenshots auto-copied to the clipboard.
-- **Bilingual & Theme-Adaptive**: Built-in **English / 简体中文** switching and **Obsidian Dark / Porcelain Light / System** themes.
+- **Bilingual & Theme-Adaptive**: Built-in **System / English / 简体中文** switching and **System / Obsidian Dark / Porcelain Light** themes with a titlebar quick toggle.
+- **In-Place Upgrades**: The Windows NSIS installer cleanly stops any bundled `adb`/`scrcpy` processes before overwriting, so upgrading to a new release requires **no manual uninstall** and preserves user settings.
 
 ---
 

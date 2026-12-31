@@ -13,6 +13,7 @@ import type {
   ToastPayload,
   TransferProgressEvent,
   VirtualDisplayOptions,
+  WindowManipulationMode,
   WirelessPairingState
 } from '@shared/types'
 
@@ -76,6 +77,8 @@ const api: MirroDeckApi = {
   toggleSessionTop: (sessionId: string) => ipcRenderer.invoke(IPC.SESSIONS_TOGGLE_TOP, sessionId),
   toggleSessionScreenOff: (sessionId: string) =>
     ipcRenderer.invoke(IPC.SESSIONS_TOGGLE_SCREEN_OFF, sessionId),
+  toggleSessionFullscreen: (sessionId: string) =>
+    ipcRenderer.invoke(IPC.SESSIONS_TOGGLE_FULLSCREEN, sessionId),
   startRecording: (serial: string, includeAudio?: boolean) =>
     ipcRenderer.invoke(IPC.SESSIONS_START_RECORDING, serial, includeAudio),
   stopRecording: (serial: string) => ipcRenderer.invoke(IPC.SESSIONS_STOP_RECORDING, serial),
@@ -133,6 +136,10 @@ const api: MirroDeckApi = {
     ipcRenderer.invoke(IPC.DOCK_SET_COLLAPSED, sessionId, collapsed),
   setDockVisible: (sessionId: string, visible: boolean) =>
     ipcRenderer.invoke(IPC.DOCK_SET_VISIBLE, sessionId, visible),
+  hideDockTemporarily: (sessionId: string) =>
+    ipcRenderer.invoke(IPC.DOCK_HIDE_TEMP, sessionId),
+  beginWindowManipulation: (sessionId: string, mode: WindowManipulationMode) =>
+    ipcRenderer.invoke(IPC.DOCK_BEGIN_MANIPULATION, sessionId, mode),
   openExternal: (url: string) => ipcRenderer.invoke(IPC.APP_OPEN_EXTERNAL, url),
 
   // Subscriptions

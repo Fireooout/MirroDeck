@@ -13,11 +13,13 @@ function createDefaultSettings(): AppSettings {
   const pictures = app.getPath('pictures')
   const videos = app.getPath('videos')
   return {
-    settingsVersion: 2,
+    settingsVersion: 3,
     theme: 'system',
     locale: 'system',
     closeToTray: true,
     dockPlacement: 'auto',
+    dockAutoHide: true,
+    dockAutoHideDelaySec: 5,
     defaultPreset: 'balanced',
     defaultOptions: { ...BASE_MIRROR_OPTIONS },
     devicePresets: {},
@@ -48,13 +50,17 @@ export class SettingsStore {
     }
     try {
       const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as Partial<AppSettings>
-      const needsV2Migration = (raw.settingsVersion ?? 1) < 2
+      const prevVersion = raw.settingsVersion ?? 1
+      const needsV2Migration = prevVersion < 2
+      const needsV3Migration = prevVersion < 3
       const merged: AppSettings = {
         ...defaults,
         ...raw,
-        settingsVersion: 2,
+        settingsVersion: 3,
         theme: needsV2Migration ? 'system' : (raw.theme ?? defaults.theme),
         locale: needsV2Migration ? 'system' : (raw.locale ?? defaults.locale),
+        dockAutoHide: raw.dockAutoHide ?? true,
+        dockAutoHideDelaySec: raw.dockAutoHideDelaySec ?? 5,
         defaultOptions: needsV2Migration
           ? { ...BASE_MIRROR_OPTIONS }
           : {
@@ -72,7 +78,7 @@ export class SettingsStore {
           ? raw.savedWirelessDevices
           : []
       }
-      if (needsV2Migration) {
+      if (needsV2Migration || needsV3Migration) {
         this.settings = merged
         this.persist()
       }

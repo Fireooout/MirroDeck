@@ -152,6 +152,12 @@ export function SettingsView() {
           </label>
 
           <ToggleSwitch
+            checked={settings.dockAutoHide}
+            onChange={(v) => update({ dockAutoHide: v })}
+            label={t.settings.dockAutoHide}
+          />
+
+          <ToggleSwitch
             checked={settings.closeToTray}
             onChange={(v) => update({ closeToTray: v })}
             label={t.settings.closeToTray}

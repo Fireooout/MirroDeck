@@ -211,6 +211,7 @@ export const zhCN = {
     dockRight: '始终右侧',
     dockLeft: '始终左侧',
     dockDisabled: '默认关闭',
+    dockAutoHide: '5 秒无操作自动隐藏悬浮条',
     defaultsSection: '默认投屏配置',
     defaultPreset: '默认场景预设',
     recordFormat: '录屏封装格式',
@@ -252,6 +253,10 @@ export const zhCN = {
     close: '关闭本次投屏',
     collapse: '收起悬浮条',
     expand: '展开悬浮条',
+    fullscreen: '全屏显示',
+    exitFullscreen: '退出全屏',
+    hideDock: '隐藏侧边工具栏（悬停边缘唤出）',
+    dragWindow: '拖动移动投屏窗口',
     dropRelease: '松开发送'
   }
 }

@@ -52,7 +52,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
-          dock: resolve(__dirname, 'src/renderer/dock.html')
+          dock: resolve(__dirname, 'src/renderer/dock.html'),
+          edge: resolve(__dirname, 'src/renderer/edge.html')
         }
       }
     }

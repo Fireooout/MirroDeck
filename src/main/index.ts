@@ -53,8 +53,14 @@ if (!gotLock) {
     mediaService,
     tracker,
     {
-      onCreateDock: (sessionId, pid, title) =>
-        windowManager.createDockForSession(sessionId, pid, title),
+      onCreateDock: (sessionId, pid, title, isBorderless, onFullscreenChanged) =>
+        windowManager.createDockForSession(
+          sessionId,
+          pid,
+          title,
+          isBorderless,
+          onFullscreenChanged
+        ),
       onDestroyDock: (sessionId) => windowManager.destroyDockForSession(sessionId),
       onUpdateVisibility: (sessionId, visible) =>
         windowManager.setDockVisible(sessionId, visible)

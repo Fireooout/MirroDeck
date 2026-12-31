@@ -2,7 +2,34 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { app, screen, type BrowserWindow } from 'electron'
-import type { DockPlacement } from '@shared/types'
+import type { DockPlacement, WindowManipulationMode } from '@shared/types'
+import {
+  computeManipulatedRect,
+  isPointInDockRevealZone,
+  isPointInRect,
+  shouldAutoHideDock,
+  type RectBounds
+} from './window-geometry'
+
+export type EdgeSide = 'top' | 'bottom' | 'left' | 'right'
+
+export interface AutoHideConfig {
+  enabled: boolean
+  delaySec: number
+}
+
+export interface TrackOptions {
+  sessionId: string
+  pid: number
+  expectedTitle: string
+  isBorderless: boolean
+  getDockWindow: () => BrowserWindow | null
+  getEdgeWindows: () => Record<EdgeSide, BrowserWindow> | null
+  getPlacement: () => DockPlacement
+  getAutoHideConfig: () => AutoHideConfig
+  isUserVisible: () => boolean
+  onFullscreenChanged?: (isFullscreen: boolean) => void
+}
 
 interface Win32Bindings {
   EnumWindows: (cb: unknown, lParam: number) => boolean
@@ -12,6 +39,8 @@ interface Win32Bindings {
   IsWindowVisible: (hwnd: unknown) => boolean
   IsIconic: (hwnd: unknown) => boolean
   GetWindowRect: (hwnd: unknown, rect: Int32Array) => boolean
+  GetCursorPos: (pt: Int32Array) => boolean
+  GetAsyncKeyState: (vKey: number) => number
   SetWindowPos: (
     hwnd: unknown,
     hwndInsertAfter: number,
@@ -31,11 +60,17 @@ interface Win32Bindings {
 
 const SWP_NOSIZE = 0x0001
 const SWP_NOMOVE = 0x0002
+const SWP_NOZORDER = 0x0004
 const SWP_NOACTIVATE = 0x0010
 const HWND_TOPMOST = -1
 const HWND_NOTOPMOST = -2
 const WM_CLOSE = 0x0010
+const WM_KEYDOWN = 0x0100
+const WM_KEYUP = 0x0101
 const SW_RESTORE = 9
+const VK_LBUTTON = 0x01
+const VK_MENU = 0x12
+const VK_F11 = 0x7a
 
 let cachedBindings: Win32Bindings | null | undefined
 
@@ -62,6 +97,12 @@ function loadWin32Bindings(): Win32Bindings | null {
     const GetWindowRect = user32.func(
       'bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ int32 *lpRect)'
     )
+    const GetCursorPos = user32.func(
+      'bool __stdcall GetCursorPos(_Out_ int32 *lpPoint)'
+    )
+    const GetAsyncKeyState = user32.func(
+      'int16 __stdcall GetAsyncKeyState(int vKey)'
+    )
     const SetWindowPos = user32.func(
       'bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32 uFlags)'
     )
@@ -79,6 +120,8 @@ function loadWin32Bindings(): Win32Bindings | null {
       IsWindowVisible,
       IsIconic,
       GetWindowRect,
+      GetCursorPos,
+      GetAsyncKeyState,
       SetWindowPos,
       PostMessageW,
       SetForegroundWindow,
@@ -95,11 +138,38 @@ function loadWin32Bindings(): Win32Bindings | null {
   }
 }
 
-export interface TrackedWindowState {
+interface ManipulationState {
+  mode: WindowManipulationMode
+  startCursorX: number
+  startCursorY: number
+  startRect: RectBounds
+  timer: NodeJS.Timeout
+}
+
+interface TrackedWindowState {
   hwnd: bigint | number | null
   timer: NodeJS.Timeout | null
   lastRectKey: string
+  lastEdgeKey: string
   dockHiddenByIconic: boolean
+  isBorderless: boolean
+  isFullscreen: boolean
+  attachedSide: 'left' | 'right'
+  lastActivityAt: number
+  autoHidden: boolean
+  manualHideCooldownUntil: number
+  lastWinDipRect: { x: number; y: number; width: number; height: number } | null
+  manipulating: ManipulationState | null
+  options: TrackOptions
+}
+
+function hideEdgeWindows(edges: Record<EdgeSide, BrowserWindow> | null): void {
+  if (!edges) return
+  for (const w of Object.values(edges)) {
+    if (!w.isDestroyed() && w.isVisible()) {
+      w.hide()
+    }
+  }
 }
 
 export class Win32WindowTracker {
@@ -144,42 +214,41 @@ export class Win32WindowTracker {
     return matched ?? fallbackByPid
   }
 
-  startTracking(
-    sessionId: string,
-    pid: number,
-    expectedTitle: string,
-    getDockWindow: () => BrowserWindow | null,
-    getPlacement: () => DockPlacement,
-    isUserVisible: () => boolean
-  ): void {
-    this.stopTracking(sessionId)
+  startTracking(options: TrackOptions): void {
+    this.stopTracking(options.sessionId)
 
     const state: TrackedWindowState = {
       hwnd: null,
       timer: null,
       lastRectKey: '',
-      dockHiddenByIconic: false
+      lastEdgeKey: '',
+      dockHiddenByIconic: false,
+      isBorderless: options.isBorderless,
+      isFullscreen: false,
+      attachedSide: 'right',
+      lastActivityAt: Date.now(),
+      autoHidden: false,
+      manualHideCooldownUntil: 0,
+      lastWinDipRect: null,
+      manipulating: null,
+      options
     }
-    this.tracks.set(sessionId, state)
+    this.tracks.set(options.sessionId, state)
 
     const win32 = loadWin32Bindings()
     if (!win32) return
 
     const rectBuf = new Int32Array(4)
+    const ptBuf = new Int32Array(2)
 
     state.timer = setInterval(() => {
-      const dockWin = getDockWindow()
+      const dockWin = options.getDockWindow()
+      const edges = options.getEdgeWindows()
       if (!dockWin || dockWin.isDestroyed()) return
 
       if (!state.hwnd || !win32.IsWindow(state.hwnd)) {
-        state.hwnd = this.findWindowByPidAndTitle(pid, expectedTitle)
+        state.hwnd = this.findWindowByPidAndTitle(options.pid, options.expectedTitle)
         if (!state.hwnd) return
-      }
-
-      const placement = getPlacement()
-      if (placement === 'disabled' || !isUserVisible()) {
-        if (dockWin.isVisible()) dockWin.hide()
-        return
       }
 
       if (win32.IsIconic(state.hwnd)) {
@@ -187,12 +256,8 @@ export class Win32WindowTracker {
           state.dockHiddenByIconic = true
           dockWin.hide()
         }
+        hideEdgeWindows(edges)
         return
-      }
-
-      if (state.dockHiddenByIconic) {
-        state.dockHiddenByIconic = false
-        if (!dockWin.isVisible()) dockWin.showInactive()
       }
 
       if (!win32.GetWindowRect(state.hwnd, rectBuf)) return
@@ -205,44 +270,294 @@ export class Win32WindowTracker {
         width: right - left,
         height: bottom - top
       })
+      state.lastWinDipRect = dipRect
+
+      const display = screen.getDisplayMatching(dipRect)
+      const isFs =
+        dipRect.width >= display.bounds.width - 8 &&
+        dipRect.height >= display.bounds.height - 8
+      if (isFs !== state.isFullscreen) {
+        state.isFullscreen = isFs
+        options.onFullscreenChanged?.(isFs)
+        state.lastRectKey = ''
+        state.lastEdgeKey = ''
+      }
+
+      // Sync 4 thin edge resize/drag strips around borderless windowed scrcpy
+      if (state.isBorderless && !state.isFullscreen && edges) {
+        const edgeKey = `${dipRect.x},${dipRect.y},${dipRect.width},${dipRect.height}`
+        if (edgeKey !== state.lastEdgeKey) {
+          state.lastEdgeKey = edgeKey
+          const topBounds = { x: dipRect.x - 8, y: dipRect.y - 10, width: dipRect.width + 16, height: 16 }
+          const bottomBounds = {
+            x: dipRect.x - 8,
+            y: dipRect.y + dipRect.height - 2,
+            width: dipRect.width + 16,
+            height: 10
+          }
+          const leftBounds = {
+            x: dipRect.x - 8,
+            y: dipRect.y + 6,
+            width: 10,
+            height: Math.max(20, dipRect.height - 8)
+          }
+          const rightBounds = {
+            x: dipRect.x + dipRect.width - 2,
+            y: dipRect.y + 6,
+            width: 10,
+            height: Math.max(20, dipRect.height - 8)
+          }
+          const pairs: Array<[EdgeSide, typeof topBounds]> = [
+            ['top', topBounds],
+            ['bottom', bottomBounds],
+            ['left', leftBounds],
+            ['right', rightBounds]
+          ]
+          for (const [side, bounds] of pairs) {
+            const ew = edges[side]
+            if (ew && !ew.isDestroyed()) {
+              ew.setBounds(bounds, false)
+              if (!ew.isVisible()) ew.showInactive()
+            }
+          }
+        }
+      } else {
+        hideEdgeWindows(edges)
+        state.lastEdgeKey = ''
+      }
+
+      // Read cursor in DIPs for auto-hide, edge-hover wake-up, and Alt+Drag move
+      let cursorDip: { x: number; y: number } | null = null
+      if (win32.GetCursorPos(ptBuf)) {
+        cursorDip = screen.screenToDipPoint({ x: ptBuf[0], y: ptBuf[1] })
+      }
+
+      // Alt + Left-Click-Drag anywhere on a borderless window to move it
+      if (
+        state.isBorderless &&
+        !state.isFullscreen &&
+        !state.manipulating &&
+        cursorDip &&
+        (win32.GetAsyncKeyState(VK_MENU) & 0x8000) !== 0 &&
+        (win32.GetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0 &&
+        isPointInRect(cursorDip.x, cursorDip.y, dipRect, 0)
+      ) {
+        this.beginManipulation(options.sessionId, 'move')
+      }
+
+      const placement = options.getPlacement()
+      if (placement === 'disabled' || !options.isUserVisible()) {
+        if (dockWin.isVisible()) dockWin.hide()
+        return
+      }
+
+      if (state.dockHiddenByIconic) {
+        state.dockHiddenByIconic = false
+        state.lastActivityAt = Date.now()
+        if (!state.autoHidden && !dockWin.isVisible()) {
+          dockWin.showInactive()
+        }
+      }
 
       const dockBounds = dockWin.getBounds()
       const gap = 8
-      const display = screen.getDisplayMatching(dipRect)
       const work = display.workArea
 
       let targetX: number
-      if (placement === 'left') {
+      let side: 'left' | 'right'
+      if (state.isFullscreen) {
+        side = placement === 'left' ? 'left' : 'right'
+        targetX =
+          side === 'left'
+            ? display.bounds.x + 8
+            : display.bounds.x + display.bounds.width - dockBounds.width - 8
+      } else if (placement === 'left') {
+        side = 'left'
         targetX = dipRect.x - dockBounds.width - gap
-        if (targetX < work.x) targetX = dipRect.x + dipRect.width + gap
+        if (targetX < work.x) {
+          side = 'right'
+          targetX = dipRect.x + dipRect.width + gap
+        }
       } else if (placement === 'right') {
-        targetX = dipRect.x + dipRect.width + gap
-      } else {
-        // Auto: prefer right, flip to left when overflowing workArea
+        side = 'right'
         targetX = dipRect.x + dipRect.width + gap
         if (targetX + dockBounds.width > work.x + work.width) {
+          side = 'left'
+          targetX = dipRect.x - dockBounds.width - gap
+        }
+      } else {
+        side = 'right'
+        targetX = dipRect.x + dipRect.width + gap
+        if (targetX + dockBounds.width > work.x + work.width) {
+          side = 'left'
           targetX = dipRect.x - dockBounds.width - gap
         }
       }
+      state.attachedSide = side
 
       targetX = Math.max(work.x, Math.min(targetX, work.x + work.width - dockBounds.width))
       const rawY = dipRect.y + Math.round((dipRect.height - dockBounds.height) / 2)
       const targetY = Math.max(work.y, Math.min(rawY, work.y + work.height - dockBounds.height))
 
-      const rectKey = `${targetX},${targetY},${placement}`
+      const now = Date.now()
+      const isCursorOnDock =
+        cursorDip !== null &&
+        dockWin.isVisible() &&
+        isPointInRect(cursorDip.x, cursorDip.y, { ...dockBounds, x: targetX, y: targetY }, 10)
+      const isCursorInReveal =
+        cursorDip !== null &&
+        isPointInDockRevealZone(cursorDip.x, cursorDip.y, dipRect, side, state.isFullscreen)
+
+      const rectKey = `${targetX},${targetY},${placement},${state.isFullscreen ? 1 : 0}`
       if (rectKey !== state.lastRectKey) {
         state.lastRectKey = rectKey
         dockWin.setPosition(targetX, targetY, false)
-        if (!dockWin.isVisible()) {
-          dockWin.showInactive()
+        if (!state.autoHidden) {
+          state.lastActivityAt = now
+          if (!dockWin.isVisible()) {
+            dockWin.showInactive()
+          }
+        }
+      }
+
+      if (isCursorOnDock || state.manipulating) {
+        state.lastActivityAt = now
+      }
+
+      const autoHide = options.getAutoHideConfig()
+      if (state.autoHidden) {
+        if (now >= state.manualHideCooldownUntil && isCursorInReveal) {
+          state.autoHidden = false
+          state.lastActivityAt = now
+          if (!dockWin.isVisible()) {
+            dockWin.showInactive()
+          }
+        }
+      } else if (
+        shouldAutoHideDock(now, state.lastActivityAt, autoHide.delaySec, autoHide.enabled, isCursorOnDock)
+      ) {
+        state.autoHidden = true
+        if (dockWin.isVisible()) {
+          dockWin.hide()
         }
       }
     }, 33)
   }
 
+  hideDockTemporarily(sessionId: string): void {
+    const state = this.tracks.get(sessionId)
+    if (!state) return
+    state.autoHidden = true
+    state.manualHideCooldownUntil = Date.now() + 1500
+    const dockWin = state.options.getDockWindow()
+    if (dockWin && !dockWin.isDestroyed() && dockWin.isVisible()) {
+      dockWin.hide()
+    }
+  }
+
+  wakeDock(sessionId: string): void {
+    const state = this.tracks.get(sessionId)
+    if (!state) return
+    state.autoHidden = false
+    state.manualHideCooldownUntil = 0
+    state.lastActivityAt = Date.now()
+    const dockWin = state.options.getDockWindow()
+    if (dockWin && !dockWin.isDestroyed() && !dockWin.isVisible()) {
+      dockWin.showInactive()
+    }
+  }
+
+  beginManipulation(sessionId: string, mode: WindowManipulationMode): void {
+    const win32 = loadWin32Bindings()
+    const state = this.tracks.get(sessionId)
+    if (!win32 || !state?.hwnd || !win32.IsWindow(state.hwnd) || state.isFullscreen) return
+
+    this.stopManipulation(state)
+
+    const ptBuf = new Int32Array(2)
+    const rectBuf = new Int32Array(4)
+    if (!win32.GetCursorPos(ptBuf) || !win32.GetWindowRect(state.hwnd, rectBuf)) return
+
+    const startRect: RectBounds = {
+      left: rectBuf[0],
+      top: rectBuf[1],
+      right: rectBuf[2],
+      bottom: rectBuf[3]
+    }
+    const startCursorX = ptBuf[0]
+    const startCursorY = ptBuf[1]
+    state.lastActivityAt = Date.now()
+
+    const timer = setInterval(() => {
+      if (!state.hwnd || !win32.IsWindow(state.hwnd)) {
+        this.stopManipulation(state)
+        return
+      }
+      if ((win32.GetAsyncKeyState(VK_LBUTTON) & 0x8000) === 0) {
+        this.stopManipulation(state)
+        state.lastRectKey = ''
+        state.lastEdgeKey = ''
+        return
+      }
+      if (!win32.GetCursorPos(ptBuf)) return
+      const next = computeManipulatedRect(
+        startRect,
+        ptBuf[0] - startCursorX,
+        ptBuf[1] - startCursorY,
+        mode,
+        240,
+        240
+      )
+      win32.SetWindowPos(
+        state.hwnd,
+        0,
+        next.left,
+        next.top,
+        next.right - next.left,
+        next.bottom - next.top,
+        SWP_NOZORDER | SWP_NOACTIVATE
+      )
+      state.lastActivityAt = Date.now()
+    }, 16)
+
+    state.manipulating = {
+      mode,
+      startCursorX,
+      startCursorY,
+      startRect,
+      timer
+    }
+  }
+
+  private stopManipulation(state: TrackedWindowState): void {
+    if (!state.manipulating) return
+    clearInterval(state.manipulating.timer)
+    state.manipulating = null
+  }
+
+  toggleFullscreen(sessionId: string): boolean {
+    const win32 = loadWin32Bindings()
+    const state = this.tracks.get(sessionId)
+    if (!win32 || !state?.hwnd || !win32.IsWindow(state.hwnd)) return false
+    if (win32.IsIconic(state.hwnd)) {
+      win32.ShowWindow(state.hwnd, SW_RESTORE)
+    }
+    win32.SetForegroundWindow(state.hwnd)
+    // Post native F11 keydown/keyup so scrcpy v5.2 (SDL3) runs sc_screen_toggle_fullscreen()
+    win32.PostMessageW(state.hwnd, WM_KEYDOWN, VK_F11, 0x00570001)
+    setTimeout(() => {
+      if (state.hwnd && win32.IsWindow(state.hwnd)) {
+        win32.PostMessageW(state.hwnd, WM_KEYUP, VK_F11, 0xc0570001)
+      }
+    }, 30)
+    state.lastActivityAt = Date.now()
+    return true
+  }
+
   stopTracking(sessionId: string): void {
     const state = this.tracks.get(sessionId)
     if (!state) return
+    this.stopManipulation(state)
     if (state.timer) clearInterval(state.timer)
     this.tracks.delete(sessionId)
   }

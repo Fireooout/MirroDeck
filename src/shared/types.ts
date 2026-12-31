@@ -9,6 +9,16 @@ export type AudioSource = 'output' | 'playback' | 'mic'
 export type MirrorPresetId = 'balanced' | 'ultra' | 'power-saver' | 'audio-only' | 'custom'
 export type SessionKind = 'screen' | 'virtual-app' | 'audio'
 export type ConnectionType = 'usb' | 'wifi'
+export type WindowManipulationMode =
+  | 'move'
+  | 'n'
+  | 's'
+  | 'e'
+  | 'w'
+  | 'ne'
+  | 'nw'
+  | 'se'
+  | 'sw'
 
 export interface EngineStatus {
   ready: boolean
@@ -91,6 +101,8 @@ export interface MirrorSession {
   startedAt: number
   isAlwaysOnTop: boolean
   isScreenOff: boolean
+  isBorderless: boolean
+  isFullscreen: boolean
   isRecording: boolean
   recordingElapsedSec: number
   dockVisible: boolean
@@ -169,6 +181,8 @@ export interface AppSettings {
   locale: LocaleCode
   closeToTray: boolean
   dockPlacement: DockPlacement
+  dockAutoHide: boolean
+  dockAutoHideDelaySec: number
   defaultPreset: MirrorPresetId
   defaultOptions: MirrorOptions
   devicePresets: Record<string, MirrorPresetId>
@@ -238,6 +252,7 @@ export interface MirroDeckApi {
   stopAllSessions: () => Promise<void>
   toggleSessionTop: (sessionId: string) => Promise<boolean>
   toggleSessionScreenOff: (sessionId: string) => Promise<boolean>
+  toggleSessionFullscreen: (sessionId: string) => Promise<boolean>
   startRecording: (serial: string, includeAudio?: boolean) => Promise<{ recordingPath: string }>
   stopRecording: (serial: string) => Promise<MediaItem | null>
 
@@ -280,6 +295,8 @@ export interface MirroDeckApi {
   getDockContext: () => Promise<DockContext>
   setDockCollapsed: (sessionId: string, collapsed: boolean) => Promise<void>
   setDockVisible: (sessionId: string, visible: boolean) => Promise<void>
+  hideDockTemporarily: (sessionId: string) => Promise<void>
+  beginWindowManipulation: (sessionId: string, mode: WindowManipulationMode) => Promise<void>
   openExternal: (url: string) => Promise<void>
 
   // Event Subscriptions

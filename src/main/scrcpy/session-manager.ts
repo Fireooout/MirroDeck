@@ -44,7 +44,13 @@ export class ScrcpySessionManager {
     private readonly mediaService: MediaGalleryService,
     private readonly tracker: Win32WindowTracker,
     private readonly dockHooks: {
-      onCreateDock: (sessionId: string, pid: number, windowTitle: string) => void
+      onCreateDock: (
+        sessionId: string,
+        pid: number,
+        windowTitle: string,
+        isBorderless: boolean,
+        onFullscreenChanged: (isFullscreen: boolean) => void
+      ) => void
       onDestroyDock: (sessionId: string) => void
       onUpdateVisibility: (sessionId: string, visible: boolean) => void
     }
@@ -84,7 +90,12 @@ export class ScrcpySessionManager {
     kind: MirrorSession['kind'],
     args: string[],
     windowTitle: string,
-    extra: Partial<Pick<MirrorSession, 'appPackage' | 'appName' | 'isAlwaysOnTop' | 'isScreenOff'>>
+    extra: Partial<
+      Pick<
+        MirrorSession,
+        'appPackage' | 'appName' | 'isAlwaysOnTop' | 'isScreenOff' | 'isBorderless'
+      >
+    >
   ): MirrorSession {
     const { scrcpyPath, cwd } = this.getScrcpyPathAndCwd()
     const device = this.adbService.getDevice(serial)
@@ -109,6 +120,8 @@ export class ScrcpySessionManager {
       startedAt: Date.now(),
       isAlwaysOnTop: Boolean(extra.isAlwaysOnTop),
       isScreenOff: Boolean(extra.isScreenOff),
+      isBorderless: Boolean(extra.isBorderless),
+      isFullscreen: false,
       isRecording: this.recorders.has(serial),
       recordingElapsedSec: 0,
       dockVisible: kind !== 'audio' && this.settingsStore.get().dockPlacement !== 'disabled'
@@ -135,7 +148,12 @@ export class ScrcpySessionManager {
     })
 
     if (kind !== 'audio' && child.pid) {
-      this.dockHooks.onCreateDock(id, child.pid, windowTitle)
+      this.dockHooks.onCreateDock(id, child.pid, windowTitle, info.isBorderless, (isFs) => {
+        const current = this.sessions.get(id)
+        if (!current || current.info.isFullscreen === isFs) return
+        current.info.isFullscreen = isFs
+        this.emit()
+      })
     }
 
     this.emit()
@@ -162,7 +180,8 @@ export class ScrcpySessionManager {
 
     return this.spawnSessionProcess(serial, kind, args, windowTitle, {
       isAlwaysOnTop: options.alwaysOnTop,
-      isScreenOff: options.turnScreenOff
+      isScreenOff: options.turnScreenOff,
+      isBorderless: options.windowBorderless && kind !== 'audio'
     })
   }
 
@@ -195,7 +214,8 @@ export class ScrcpySessionManager {
     return this.spawnSessionProcess(serial, 'virtual-app', args, windowTitle, {
       appPackage: app.packageName,
       appName: app.label,
-      isAlwaysOnTop: options.alwaysOnTop
+      isAlwaysOnTop: options.alwaysOnTop,
+      isBorderless: options.windowBorderless
     })
   }
 
@@ -256,6 +276,12 @@ export class ScrcpySessionManager {
     entry.info.isScreenOff = next
     this.emit()
     return next
+  }
+
+  toggleSessionFullscreen(sessionId: string): boolean {
+    const entry = this.sessions.get(sessionId)
+    if (!entry) return false
+    return this.tracker.toggleFullscreen(sessionId)
   }
 
   setDockVisibleFlag(sessionId: string, visible: boolean): void {

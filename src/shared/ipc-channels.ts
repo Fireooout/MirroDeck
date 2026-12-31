@@ -32,6 +32,7 @@ export const IPC = {
   SESSIONS_STOP_ALL: 'sessions:stop-all',
   SESSIONS_TOGGLE_TOP: 'sessions:toggle-top',
   SESSIONS_TOGGLE_SCREEN_OFF: 'sessions:toggle-screen-off',
+  SESSIONS_TOGGLE_FULLSCREEN: 'sessions:toggle-fullscreen',
   SESSIONS_START_RECORDING: 'sessions:start-recording',
   SESSIONS_STOP_RECORDING: 'sessions:stop-recording',
 
@@ -70,6 +71,8 @@ export const IPC = {
   DOCK_GET_CONTEXT: 'dock:get-context',
   DOCK_SET_COLLAPSED: 'dock:set-collapsed',
   DOCK_SET_VISIBLE: 'dock:set-visible',
+  DOCK_HIDE_TEMP: 'dock:hide-temp',
+  DOCK_BEGIN_MANIPULATION: 'dock:begin-manipulation',
   APP_OPEN_EXTERNAL: 'app:open-external',
 
   // Push Events (Main -> Renderer)

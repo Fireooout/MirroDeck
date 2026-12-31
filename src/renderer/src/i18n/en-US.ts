@@ -213,6 +213,7 @@ export const enUS: TranslationDict = {
     dockRight: 'Always right',
     dockLeft: 'Always left',
     dockDisabled: 'Disabled by default',
+    dockAutoHide: 'Auto-hide floating dock after 5s idle',
     defaultsSection: 'Default Mirroring',
     defaultPreset: 'Default Preset',
     recordFormat: 'Recording Container',
@@ -254,6 +255,10 @@ export const enUS: TranslationDict = {
     close: 'Close mirror session',
     collapse: 'Collapse dock',
     expand: 'Expand dock',
+    fullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit fullscreen',
+    hideDock: 'Hide toolbar (hover edge to reveal)',
+    dragWindow: 'Drag to move mirror window',
     dropRelease: 'Drop to send'
   }
 }

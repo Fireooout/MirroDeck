@@ -7,7 +7,8 @@ import type {
   DockContext,
   MirrorOptions,
   MirrorPresetId,
-  VirtualDisplayOptions
+  VirtualDisplayOptions,
+  WindowManipulationMode
 } from '@shared/types'
 import type { EngineManager } from '../engine/engine-manager'
 import type { AdbService } from '../adb/adb-service'
@@ -146,6 +147,9 @@ export function registerIpcHandlers(services: AppServices): void {
   ipcMain.handle(IPC.SESSIONS_TOGGLE_SCREEN_OFF, (_e, sessionId: string) =>
     sessionManager.toggleSessionScreenOff(sessionId)
   )
+  ipcMain.handle(IPC.SESSIONS_TOGGLE_FULLSCREEN, (_e, sessionId: string) =>
+    sessionManager.toggleSessionFullscreen(sessionId)
+  )
   ipcMain.handle(IPC.SESSIONS_START_RECORDING, (_e, serial: string, includeAudio?: boolean) =>
     sessionManager.startRecording(serial, includeAudio)
   )
@@ -253,6 +257,16 @@ export function registerIpcHandlers(services: AppServices): void {
   )
   ipcMain.handle(IPC.DOCK_SET_VISIBLE, (_e, sessionId: string, visible: boolean) =>
     sessionManager.setDockVisibleFlag(sessionId, visible)
+  )
+  ipcMain.handle(IPC.DOCK_HIDE_TEMP, (_e, sessionId: string) =>
+    windowManager.hideDockTemporarily(sessionId)
+  )
+  ipcMain.handle(
+    IPC.DOCK_BEGIN_MANIPULATION,
+    (_e, sessionId: string, mode: WindowManipulationMode) => {
+      const tracker = windowManager.getTracker()
+      tracker.beginManipulation(sessionId, mode)
+    }
   )
   ipcMain.handle(IPC.APP_OPEN_EXTERNAL, (_e, url: string) => {
     if (/^https?:\/\//i.test(url)) {

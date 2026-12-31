@@ -16,7 +16,10 @@ import {
   X,
   ChevronUp,
   ChevronDown,
-  GripHorizontal
+  GripHorizontal,
+  Maximize2,
+  Minimize2,
+  PanelRightClose
 } from 'lucide-react'
 import type { AppSettings, MirrorSession } from '@shared/types'
 import { getDict } from '../i18n'
@@ -151,21 +154,29 @@ export function FloatingDockApp() {
           dragOver ? 'ring-2 ring-[var(--accent)] scale-[1.03]' : ''
         }`}
       >
-        {/* Drag handle / collapse toggle */}
-        <button
-          type="button"
-          onClick={handleCollapseToggle}
-          title={collapsed ? t.dock.expand : t.dock.collapse}
-          className="drag-region flex h-6 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          {collapsed ? (
-            <ChevronDown className="h-3.5 w-3.5 no-drag" />
-          ) : (
-            <div className="flex items-center gap-0.5 no-drag">
-              <GripHorizontal className="h-3.5 w-3.5" />
-            </div>
-          )}
-        </button>
+        {/* Drag handle (moves mirror window) / collapse toggle when collapsed */}
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={handleCollapseToggle}
+            title={t.dock.expand}
+            className="flex h-6 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <div
+            onMouseDown={(e) => {
+              if (e.button !== 0 || !sessionId) return
+              e.preventDefault()
+              void window.mirrodeck.beginWindowManipulation(sessionId, 'move')
+            }}
+            title={t.dock.dragWindow}
+            className="flex h-6 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing"
+          >
+            <GripHorizontal className="h-3.5 w-3.5" />
+          </div>
+        )}
 
         {!collapsed ? (
           <div className="flex flex-col items-center gap-1 pt-0.5">
@@ -203,6 +214,20 @@ export function FloatingDockApp() {
               }}
             >
               {session?.isScreenOff ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </DockButton>
+
+            <DockButton
+              title={session?.isFullscreen ? t.dock.exitFullscreen : t.dock.fullscreen}
+              active={session?.isFullscreen}
+              onClick={() => {
+                if (sessionId) void window.mirrodeck.toggleSessionFullscreen(sessionId)
+              }}
+            >
+              {session?.isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
             </DockButton>
 
             <DockButton
@@ -289,6 +314,15 @@ export function FloatingDockApp() {
               }}
             >
               <Upload className="h-3.5 w-3.5" />
+            </DockButton>
+
+            <DockButton
+              title={t.dock.hideDock}
+              onClick={() => {
+                if (sessionId) void window.mirrodeck.hideDockTemporarily(sessionId)
+              }}
+            >
+              <PanelRightClose className="h-3.5 w-3.5" />
             </DockButton>
 
             <DockButton
