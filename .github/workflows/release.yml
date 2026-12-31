@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag / commit to build and release (e.g. v1.0.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,8 +18,21 @@ jobs:
   release-windows:
     runs-on: windows-latest
     steps:
+      - name: Resolve release ref
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -42,12 +61,14 @@ jobs:
           pnpm test
 
       - name: Build Windows packages
-        run: pnpm build:win
+        run: pnpm build && pnpm exec electron-builder --win --publish never
 
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
+          make_latest: ${{ steps.meta.outputs.tag == 'v1.0.0' && 'false' || 'true' }}
           files: |
             dist/*.exe
             dist/*.blockmap
