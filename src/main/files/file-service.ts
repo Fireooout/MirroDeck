@@ -4,6 +4,9 @@ import { spawn } from 'node:child_process'
 import { dialog, type BrowserWindow } from 'electron'
 import type {
   ApkInstallResult,
+  BatchDeleteResult,
+  BatchPullResult,
+  PullEntryTarget,
   RemoteFileEntry,
   TransferProgressEvent
 } from '@shared/types'
@@ -82,6 +85,23 @@ export class FileManagerService {
       throw new Error(`Refusing to delete protected path: ${normalized}`)
     }
     await this.adbService.runAdb(['-s', serial, 'shell', `rm -rf ${quoteSh(normalized)}`], 12000)
+  }
+
+  async deleteEntries(serial: string, remotePaths: string[]): Promise<BatchDeleteResult> {
+    let deleted = 0
+    const failed: Array<{ path: string; error: string }> = []
+    for (const remotePath of remotePaths) {
+      try {
+        await this.deleteEntry(serial, remotePath)
+        deleted++
+      } catch (err) {
+        failed.push({
+          path: remotePath,
+          error: err instanceof Error ? err.message : String(err)
+        })
+      }
+    }
+    return { deleted, failed }
   }
 
   private async runTransferWithProgress(
@@ -229,6 +249,45 @@ export class FileManagerService {
     if (result.canceled || !result.filePath) return null
     await this.runTransferWithProgress(serial, 'pull', result.filePath, remotePath, fileName)
     return result.filePath
+  }
+
+  async pullEntries(
+    win: BrowserWindow | null,
+    serial: string,
+    entries: PullEntryTarget[]
+  ): Promise<BatchPullResult | null> {
+    if (entries.length === 0) return null
+    const opts: Electron.OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts)
+    if (result.canceled || result.filePaths.length === 0) return null
+
+    const targetDir = result.filePaths[0]
+    let succeeded = 0
+    const failed: Array<{ name: string; error: string }> = []
+
+    for (const entry of entries) {
+      try {
+        await this.runTransferWithProgress(
+          serial,
+          'pull',
+          targetDir,
+          normalizeRemotePath(entry.path),
+          entry.name
+        )
+        succeeded++
+      } catch (err) {
+        failed.push({
+          name: entry.name,
+          error: err instanceof Error ? err.message : String(err)
+        })
+      }
+    }
+
+    return { targetDir, succeeded, failed }
   }
 
   async installApks(serial: string, localApkPaths: string[]): Promise<ApkInstallResult[]> {

@@ -7,6 +7,7 @@ import type {
   DockContext,
   MirrorOptions,
   MirrorPresetId,
+  PullEntryTarget,
   RotateDirection,
   VirtualDisplayOptions,
   WindowManipulationMode
@@ -101,9 +102,13 @@ export function registerIpcHandlers(services: AppServices): void {
     }
     return adbService.rotateDevice(serial)
   })
-  ipcMain.handle(IPC.DEVICES_TOGGLE_SCREEN, (_e, serial: string, screenOff: boolean) =>
-    adbService.toggleScreenPower(serial, screenOff)
-  )
+  ipcMain.handle(IPC.DEVICES_TOGGLE_SCREEN, (_e, serial: string, screenOff: boolean) => {
+    const active = sessionManager.findActiveVisualSessionForSerial(serial)
+    if (active) {
+      return sessionManager.setSessionScreenOff(active.id, screenOff)
+    }
+    return adbService.toggleScreenPower(serial, screenOff)
+  })
   ipcMain.handle(IPC.DEVICES_PUSH_CLIPBOARD, (_e, serial: string, text?: string) =>
     adbService.pushClipboard(serial, text)
   )
@@ -188,6 +193,9 @@ export function registerIpcHandlers(services: AppServices): void {
   ipcMain.handle(IPC.FILES_PULL, (_e, serial: string, remotePath: string, fileName: string) =>
     fileService.pullFile(windowManager.getMainWindow(), serial, remotePath, fileName)
   )
+  ipcMain.handle(IPC.FILES_PULL_ENTRIES, (_e, serial: string, entries: PullEntryTarget[]) =>
+    fileService.pullEntries(windowManager.getMainWindow(), serial, entries)
+  )
   ipcMain.handle(IPC.FILES_MKDIR, (_e, serial: string, remotePath: string) =>
     fileService.createDirectory(serial, remotePath)
   )
@@ -196,6 +204,9 @@ export function registerIpcHandlers(services: AppServices): void {
   )
   ipcMain.handle(IPC.FILES_DELETE, (_e, serial: string, remotePath: string) =>
     fileService.deleteEntry(serial, remotePath)
+  )
+  ipcMain.handle(IPC.FILES_DELETE_ENTRIES, (_e, serial: string, remotePaths: string[]) =>
+    fileService.deleteEntries(serial, remotePaths)
   )
   ipcMain.handle(IPC.FILES_INSTALL_APKS, (_e, serial: string, localApkPaths: string[]) =>
     fileService.installApks(serial, localApkPaths)

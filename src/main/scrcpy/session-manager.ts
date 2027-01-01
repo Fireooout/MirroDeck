@@ -21,6 +21,11 @@ import { buildScrcpyArgs } from './args-builder'
 interface InternalSession {
   info: MirrorSession
   child: ChildProcess
+  pendingAutoScreenOff: boolean
+  powerWatcher: NodeJS.Timeout | null
+  powerPollInFlight: boolean
+  lastObservedAwake: boolean | null
+  lastPowerActionAt: number
 }
 
 interface InternalRecorder {
@@ -87,6 +92,71 @@ export class ScrcpySessionManager {
     return { scrcpyPath: resolved.scrcpyPath, cwd: path.dirname(resolved.scrcpyPath) }
   }
 
+  private clearPowerWatcher(entry: InternalSession): void {
+    if (entry.powerWatcher) {
+      clearInterval(entry.powerWatcher)
+      entry.powerWatcher = null
+    }
+  }
+
+  private startPowerWatcher(sessionId: string): void {
+    const entry = this.sessions.get(sessionId)
+    if (!entry) return
+    this.clearPowerWatcher(entry)
+
+    entry.powerWatcher = setInterval(() => {
+      const current = this.sessions.get(sessionId)
+      if (!current || current.powerPollInFlight) return
+      if (!current.pendingAutoScreenOff && !current.info.isScreenOff) return
+
+      current.powerPollInFlight = true
+      void (async () => {
+        try {
+          const state = await this.adbService.getDevicePowerState(current.info.serial)
+          if (!state || this.sessions.get(sessionId) !== current) return
+
+          const prevAwake = current.lastObservedAwake
+          current.lastObservedAwake = state.isAwake
+
+          // Case A: Lockscreen-aware delayed screen-off once unlocked
+          if (current.pendingAutoScreenOff && state.isAwake && !state.isLocked) {
+            await new Promise((resolve) => setTimeout(resolve, 400))
+            if (this.sessions.get(sessionId) !== current || !current.pendingAutoScreenOff) return
+            const ok = this.tracker.setDisplayPower(sessionId, false)
+            if (ok) {
+              current.pendingAutoScreenOff = false
+              current.info.isScreenOff = true
+              current.lastPowerActionAt = Date.now()
+              this.emit()
+            }
+            return
+          }
+
+          // Case B: Physical power button pressed during native screen-off -> wake cleanly instead of locking
+          if (
+            current.info.isScreenOff &&
+            !current.pendingAutoScreenOff &&
+            prevAwake === true &&
+            !state.isAwake &&
+            state.lastSleepReason === 'power_button' &&
+            Date.now() - current.lastPowerActionAt > 2000
+          ) {
+            current.lastPowerActionAt = Date.now()
+            await this.adbService.wakeDevice(current.info.serial).catch(() => undefined)
+            await new Promise((resolve) => setTimeout(resolve, 150))
+            if (this.sessions.get(sessionId) !== current) return
+            this.tracker.setDisplayPower(sessionId, true)
+            current.info.isScreenOff = false
+            current.lastObservedAwake = true
+            this.emit()
+          }
+        } finally {
+          current.powerPollInFlight = false
+        }
+      })()
+    }, 1200)
+  }
+
   private spawnSessionProcess(
     serial: string,
     kind: MirrorSession['kind'],
@@ -97,7 +167,7 @@ export class ScrcpySessionManager {
         MirrorSession,
         'appPackage' | 'appName' | 'isAlwaysOnTop' | 'isScreenOff' | 'isBorderless'
       >
-    > & { lockAspectRatio?: boolean }
+    > & { lockAspectRatio?: boolean; pendingAutoScreenOff?: boolean }
   ): MirrorSession {
     const { scrcpyPath, cwd } = this.getScrcpyPathAndCwd()
     const device = this.adbService.getDevice(serial)
@@ -129,7 +199,16 @@ export class ScrcpySessionManager {
       dockVisible: kind !== 'audio' && this.settingsStore.get().dockPlacement !== 'disabled'
     }
 
-    this.sessions.set(id, { info, child })
+    const sessionEntry: InternalSession = {
+      info,
+      child,
+      pendingAutoScreenOff: Boolean(extra.pendingAutoScreenOff),
+      powerWatcher: null,
+      powerPollInFlight: false,
+      lastObservedAwake: null,
+      lastPowerActionAt: 0
+    }
+    this.sessions.set(id, sessionEntry)
 
     child.stderr?.on('data', (chunk: Buffer) => {
       const text = chunk.toString('utf8').trim()
@@ -137,6 +216,7 @@ export class ScrcpySessionManager {
     })
 
     child.on('exit', () => {
+      this.clearPowerWatcher(sessionEntry)
       this.dockHooks.onDestroyDock(id)
       this.sessions.delete(id)
       this.emit()
@@ -144,6 +224,7 @@ export class ScrcpySessionManager {
 
     child.on('error', (err) => {
       console.error(`[scrcpy:${id}] spawn error:`, err)
+      this.clearPowerWatcher(sessionEntry)
       this.dockHooks.onDestroyDock(id)
       this.sessions.delete(id)
       this.emit()
@@ -163,6 +244,7 @@ export class ScrcpySessionManager {
           this.emit()
         }
       )
+      this.startPowerWatcher(id)
     }
 
     this.emit()
@@ -182,16 +264,33 @@ export class ScrcpySessionManager {
     const kind: MirrorSession['kind'] = options.noVideo ? 'audio' : 'screen'
     const windowTitle = `MirroDeck · ${model} [#${tag}]`
 
-    const args = buildScrcpyArgs(serial, options, {
+    let launchOptions = options
+    let initialScreenOff = options.turnScreenOff && kind !== 'audio'
+    let pendingAutoScreenOff = false
+
+    if (kind === 'screen' && options.turnScreenOff) {
+      const powerState = await this.adbService.getDevicePowerState(serial)
+      if (powerState && (powerState.isLocked || !powerState.isAwake)) {
+        if (!powerState.isAwake) {
+          await this.adbService.wakeDevice(serial).catch(() => undefined)
+        }
+        launchOptions = { ...options, turnScreenOff: false }
+        initialScreenOff = false
+        pendingAutoScreenOff = true
+      }
+    }
+
+    const args = buildScrcpyArgs(serial, launchOptions, {
       windowTitle,
       noWindow: options.noVideo
     })
 
     return this.spawnSessionProcess(serial, kind, args, windowTitle, {
       isAlwaysOnTop: options.alwaysOnTop,
-      isScreenOff: options.turnScreenOff,
+      isScreenOff: initialScreenOff,
       isBorderless: options.windowBorderless && kind !== 'audio',
-      lockAspectRatio: true
+      lockAspectRatio: true,
+      pendingAutoScreenOff
     })
   }
 
@@ -236,6 +335,7 @@ export class ScrcpySessionManager {
     const entry = this.sessions.get(sessionId)
     if (!entry) return
 
+    this.clearPowerWatcher(entry)
     this.dockHooks.onDestroyDock(sessionId)
 
     const closedGracefully = this.tracker.closeWindowGracefully(sessionId)
@@ -285,10 +385,37 @@ export class ScrcpySessionManager {
     const entry = this.sessions.get(sessionId)
     if (!entry) return false
     const next = !entry.info.isScreenOff
-    await this.adbService.toggleScreenPower(entry.info.serial, next)
-    entry.info.isScreenOff = next
+    return this.setSessionScreenOff(sessionId, next)
+  }
+
+  async setSessionScreenOff(sessionId: string, screenOff: boolean): Promise<boolean> {
+    const entry = this.sessions.get(sessionId)
+    if (!entry) return false
+
+    entry.pendingAutoScreenOff = false
+    entry.lastPowerActionAt = Date.now()
+
+    if (screenOff) {
+      const sent = this.tracker.setDisplayPower(sessionId, false)
+      if (!sent && !this.tracker.isSupported()) {
+        await this.adbService.toggleScreenPower(entry.info.serial, true)
+      }
+    } else {
+      const state = await this.adbService.getDevicePowerState(entry.info.serial)
+      if (!state || !state.isAwake) {
+        await this.adbService.wakeDevice(entry.info.serial).catch(() => undefined)
+        await new Promise((resolve) => setTimeout(resolve, 120))
+      }
+      const sent = this.tracker.setDisplayPower(sessionId, true)
+      if (!sent) {
+        await this.adbService.toggleScreenPower(entry.info.serial, false)
+      }
+      entry.lastObservedAwake = true
+    }
+
+    entry.info.isScreenOff = screenOff
     this.emit()
-    return next
+    return screenOff
   }
 
   toggleSessionFullscreen(sessionId: string): boolean {

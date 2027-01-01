@@ -6,10 +6,12 @@ import type { EngineManager } from '../engine/engine-manager'
 import {
   detectConnectionType,
   parseBatteryDump,
+  parseDevicePowerState,
   parseDevicesListOutput,
   parseIpRoute,
   parseListAppsOutput,
-  parseWmSize
+  parseWmSize,
+  type DevicePowerState
 } from './parsers'
 
 const execFileAsync = promisify(execFile)
@@ -321,21 +323,36 @@ export class AdbService {
     }
   }
 
-  async toggleScreenPower(serial: string, screenOff: boolean): Promise<void> {
-    const dev = this.getDevice(serial)
-    // Android 15 (SDK 35+) supports `cmd display power-off/on 0` directly
-    if (dev && dev.sdkVersion >= 35) {
-      await this.runAdb(
-        ['-s', serial, 'shell', 'cmd', 'display', screenOff ? 'power-off' : 'power-on', '0'],
-        5000
+  async getDevicePowerState(serial: string): Promise<DevicePowerState | null> {
+    try {
+      const output = await this.runAdb(
+        [
+          '-s',
+          serial,
+          'shell',
+          "dumpsys power | grep -E 'mWakefulness=|mLastSleepReason='; echo '---TRUST---'; dumpsys trust | grep -E 'deviceLocked=' | head -n 4; echo '---POLICY---'; dumpsys window policy | grep -E 'isStatusBarKeyguard|showing=|mShowingLockscreen|keyguardOccluded' | head -n 12"
+        ],
+        4000
       )
+      return parseDevicePowerState(output)
+    } catch {
+      return null
+    }
+  }
+
+  async wakeDevice(serial: string): Promise<void> {
+    await this.runAdb(['-s', serial, 'shell', 'input', 'keyevent', '224'], 4000)
+  }
+
+  async toggleScreenPower(serial: string, screenOff: boolean): Promise<void> {
+    // Active scrcpy sessions must use native Alt+O / Alt+Shift+O via Win32WindowTracker
+    // so InputDispatcher keeps Display 0 controllable. This ADB helper is only a fallback
+    // when no active scrcpy session or native tracker is available.
+    if (!screenOff) {
+      await this.wakeDevice(serial)
       return
     }
-    // Fallback: power key event if turning on, or wakeup/sleep keycodes (223=SLEEP, 224=WAKEUP)
-    await this.runAdb(
-      ['-s', serial, 'shell', 'input', 'keyevent', screenOff ? '223' : '224'],
-      5000
-    )
+    await this.runAdb(['-s', serial, 'shell', 'input', 'keyevent', '223'], 5000)
   }
 
   async pushClipboard(serial: string, text?: string): Promise<void> {

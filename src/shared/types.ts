@@ -126,6 +126,23 @@ export interface RemoteFileEntry {
   permissions: string
 }
 
+export interface PullEntryTarget {
+  path: string
+  name: string
+  isDirectory: boolean
+}
+
+export interface BatchPullResult {
+  targetDir: string
+  succeeded: number
+  failed: Array<{ name: string; error: string }>
+}
+
+export interface BatchDeleteResult {
+  deleted: number
+  failed: Array<{ path: string; error: string }>
+}
+
 export interface TransferProgressEvent {
   id: string
   serial: string
@@ -265,9 +282,11 @@ export interface MirroDeckApi {
   pickAndPushFiles: (serial: string, remoteDir: string) => Promise<number>
   pushPaths: (serial: string, localPaths: string[], remoteDir: string) => Promise<number>
   pullFile: (serial: string, remotePath: string, fileName: string) => Promise<string | null>
+  pullEntries: (serial: string, entries: PullEntryTarget[]) => Promise<BatchPullResult | null>
   createDirectory: (serial: string, remotePath: string) => Promise<void>
   renameEntry: (serial: string, oldPath: string, newPath: string) => Promise<void>
   deleteEntry: (serial: string, remotePath: string) => Promise<void>
+  deleteEntries: (serial: string, remotePaths: string[]) => Promise<BatchDeleteResult>
   installApks: (serial: string, localApkPaths: string[]) => Promise<ApkInstallResult[]>
   pickAndInstallApks: (serial: string) => Promise<ApkInstallResult[]>
 

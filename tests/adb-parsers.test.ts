@@ -4,6 +4,7 @@ import {
   joinRemotePath,
   parseAdbTransferProgress,
   parseBatteryDump,
+  parseDevicePowerState,
   parseDevicesListOutput,
   parseIpRoute,
   parseListAppsOutput,
@@ -119,5 +120,57 @@ drwxrws---  3 u0_a234  media_rw  3452 2025-06-13 19:03 DCIM
 `
     const parsed = parseLsLaOutput(raw, '/sdcard')
     expect(parsed.map((e) => e.path)).toEqual(['/sdcard/DCIM', '/sdcard/Download', '/sdcard/test.txt'])
+  })
+
+  it('parses device power & lockscreen state across Android/HyperOS variants', () => {
+    const awakeUnlocked = `
+  mWakefulness=Awake
+  mLastSleepReason=timeout
+mWakefulness=1
+---TRUST---
+ User "Owner" (id=0, flags=0x4c13) (current): trustState=UNTRUSTED, deviceLocked=0
+ User "XSpace" (id=999): deviceLocked=1
+---POLICY---
+      showing=false
+      screenState=SCREEN_STATE_ON
+`
+    expect(parseDevicePowerState(awakeUnlocked)).toEqual({
+      isAwake: true,
+      isLocked: false,
+      wakefulness: 'Awake',
+      lastSleepReason: 'timeout'
+    })
+
+    const dozingLocked = `
+  mWakefulness=Dozing
+  mLastSleepReason=power_button
+mLastSleepReason=4
+mWakefulness=3
+---TRUST---
+ User "Owner" (id=0, flags=0x4c13) (current): trustState=UNTRUSTED, deviceLocked=1
+---POLICY---
+      showing=true
+`
+    expect(parseDevicePowerState(dozingLocked)).toEqual({
+      isAwake: false,
+      isLocked: true,
+      wakefulness: 'Dozing',
+      lastSleepReason: 'power_button'
+    })
+
+    const numericFallback = `
+mWakefulness=0
+mLastSleepReason=4
+---TRUST---
+ User "Work" (id=10): deviceLocked=0
+---POLICY---
+      isStatusBarKeyguard=true
+`
+    expect(parseDevicePowerState(numericFallback)).toEqual({
+      isAwake: false,
+      isLocked: true,
+      wakefulness: 'Asleep',
+      lastSleepReason: 'power_button'
+    })
   })
 })

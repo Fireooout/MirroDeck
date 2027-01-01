@@ -15,9 +15,16 @@ import {
   Smartphone,
   CheckCircle2,
   AlertCircle,
-  X
+  X,
+  Check,
+  Minus
 } from 'lucide-react'
 import type { RemoteFileEntry } from '@shared/types'
+import {
+  computeRowSelection,
+  getSelectAllState,
+  summarizeSelection
+} from '@shared/file-selection'
 import { useAppStore, formatBytes } from '../stores/app-store'
 import { useI18n } from '../i18n'
 import { Button, DeviceSelectorPill, EmptyState } from '../components/ui'
@@ -48,6 +55,9 @@ export function FileManagerView() {
     null | { kind: 'mkdir' } | { kind: 'rename'; entry: RemoteFileEntry }
   >(null)
   const [promptValue, setPromptValue] = useState('')
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set())
+  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null)
+  const [busyBatch, setBusyBatch] = useState(false)
 
   const onlineDevices = devices.filter((d) => d.state === 'device')
   const activeSerial =
@@ -56,12 +66,26 @@ export function FileManagerView() {
       : (onlineDevices[0]?.serial ?? null)
 
   const loadDir = useCallback(
-    async (serial: string, path: string) => {
+    async (serial: string, path: string, preserveSelection = false) => {
       setLoading(true)
       try {
         const list = await window.mirrodeck.listFiles(serial, path)
         setEntries(list)
         setCurrentPath(path)
+        if (!preserveSelection) {
+          setSelectedPaths(new Set())
+          setSelectionAnchor(null)
+        } else {
+          const valid = new Set(list.map((e) => e.path))
+          setSelectedPaths((prev) => {
+            const next = new Set<string>()
+            for (const p of prev) {
+              if (valid.has(p)) next.add(p)
+            }
+            return next
+          })
+          setSelectionAnchor((prev) => (prev && valid.has(prev) ? prev : null))
+        }
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : String(err))
       } finally {
@@ -76,6 +100,8 @@ export function FileManagerView() {
       void loadDir(activeSerial, '/sdcard')
     } else {
       setEntries([])
+      setSelectedPaths(new Set())
+      setSelectionAnchor(null)
     }
   }, [activeSerial, loadDir])
 
@@ -84,6 +110,43 @@ export function FileManagerView() {
     if (!q) return entries
     return entries.filter((e) => e.name.toLowerCase().includes(q))
   }, [entries, query])
+
+  const visiblePaths = useMemo(() => filtered.map((e) => e.path), [filtered])
+  const selectAllState = useMemo(
+    () => getSelectAllState(visiblePaths, selectedPaths),
+    [visiblePaths, selectedPaths]
+  )
+  const selectedEntries = useMemo(
+    () => entries.filter((e) => selectedPaths.has(e.path)),
+    [entries, selectedPaths]
+  )
+  const selectionSummary = useMemo(
+    () => summarizeSelection(entries, selectedPaths),
+    [entries, selectedPaths]
+  )
+
+  const clearSelection = useCallback(() => {
+    setSelectedPaths(new Set())
+    setSelectionAnchor(null)
+  }, [])
+
+  const handleToggleSelectAll = () => {
+    if (selectAllState === 'all') {
+      clearSelection()
+    } else {
+      setSelectedPaths(new Set(visiblePaths))
+      setSelectionAnchor(visiblePaths[0] ?? null)
+    }
+  }
+
+  const handleRowSelect = (
+    path: string,
+    modifiers: { ctrlOrMeta?: boolean; shift?: boolean; checkbox?: boolean }
+  ) => {
+    const next = computeRowSelection(visiblePaths, selectedPaths, selectionAnchor, path, modifiers)
+    setSelectedPaths(next.selected)
+    setSelectionAnchor(next.anchor)
+  }
 
   const breadcrumbs = useMemo(() => {
     const parts = currentPath.split('/').filter(Boolean)
@@ -156,10 +219,51 @@ export function FileManagerView() {
   const handlePull = async (entry: RemoteFileEntry) => {
     if (!activeSerial) return
     try {
+      if (entry.isDirectory || entry.isSymlink) {
+        const res = await window.mirrodeck.pullEntries(activeSerial, [
+          { path: entry.path, name: entry.name, isDirectory: true }
+        ])
+        if (!res) return
+        if (res.failed.length === 0) {
+          pushToast('success', f(t.files.batchDownloadDone, { count: res.succeeded }))
+        } else {
+          pushToast(
+            'warning',
+            f(t.files.batchDownloadPartial, { ok: res.succeeded, fail: res.failed.length })
+          )
+        }
+        return
+      }
       const saved = await window.mirrodeck.pullFile(activeSerial, entry.path, entry.name)
       if (saved) pushToast('success', `${t.files.download}: ${entry.name}`)
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleBatchDownload = async () => {
+    if (!activeSerial || selectedEntries.length === 0 || busyBatch) return
+    setBusyBatch(true)
+    try {
+      const targets = selectedEntries.map((e) => ({
+        path: e.path,
+        name: e.name,
+        isDirectory: e.isDirectory || e.isSymlink
+      }))
+      const res = await window.mirrodeck.pullEntries(activeSerial, targets)
+      if (!res) return
+      if (res.failed.length === 0) {
+        pushToast('success', f(t.files.batchDownloadDone, { count: res.succeeded }))
+      } else {
+        pushToast(
+          'warning',
+          f(t.files.batchDownloadPartial, { ok: res.succeeded, fail: res.failed.length })
+        )
+      }
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusyBatch(false)
     }
   }
 
@@ -168,11 +272,70 @@ export function FileManagerView() {
     if (!window.confirm(f(t.files.deleteConfirm, { name: entry.name }))) return
     try {
       await window.mirrodeck.deleteEntry(activeSerial, entry.path)
-      void loadDir(activeSerial, currentPath)
+      void loadDir(activeSerial, currentPath, true)
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : String(err))
     }
   }
+
+  const handleBatchDelete = useCallback(async () => {
+    if (!activeSerial || selectedEntries.length === 0 || busyBatch) return
+    if (!window.confirm(f(t.files.batchDeleteConfirm, { count: selectedEntries.length }))) return
+    setBusyBatch(true)
+    try {
+      const res = await window.mirrodeck.deleteEntries(
+        activeSerial,
+        selectedEntries.map((e) => e.path)
+      )
+      if (res.failed.length === 0) {
+        pushToast('success', f(t.files.batchDeleteDone, { count: res.deleted }))
+      } else {
+        pushToast(
+          'warning',
+          f(t.files.batchDeletePartial, { ok: res.deleted, fail: res.failed.length })
+        )
+      }
+      clearSelection()
+      void loadDir(activeSerial, currentPath)
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusyBatch(false)
+    }
+  }, [activeSerial, busyBatch, clearSelection, currentPath, f, loadDir, pushToast, selectedEntries, t.files])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (promptMode) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        if (visiblePaths.length === 0) return
+        e.preventDefault()
+        setSelectedPaths(new Set(visiblePaths))
+        setSelectionAnchor(visiblePaths[0] ?? null)
+      } else if (e.key === 'Escape') {
+        if (selectedPaths.size > 0) {
+          clearSelection()
+        }
+      } else if (e.key === 'Delete') {
+        if (selectedEntries.length > 0 && !busyBatch) {
+          e.preventDefault()
+          void handleBatchDelete()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [busyBatch, clearSelection, handleBatchDelete, promptMode, selectedEntries.length, selectedPaths.size, visiblePaths])
 
   const handlePromptSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -314,10 +477,70 @@ export function FileManagerView() {
             ))}
           </div>
 
+          {/* Batch Action Bar */}
+          {selectionSummary.totalCount > 0 ? (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3.5 py-2 text-[12px]">
+              <div className="flex items-center gap-2 font-medium text-[var(--accent)]">
+                <span>
+                  {selectionSummary.fileCount > 0
+                    ? f(t.files.selectedWithSize, {
+                        count: selectionSummary.totalCount,
+                        size: formatBytes(selectionSummary.totalFileBytes)
+                      })
+                    : f(t.files.selectedCount, { count: selectionSummary.totalCount })}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busyBatch}
+                  onClick={() => void handleBatchDownload()}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {t.files.batchDownload}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={busyBatch}
+                  onClick={() => void handleBatchDelete()}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t.files.batchDelete}
+                </Button>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  title={t.files.clearSelection}
+                  className="ml-1 rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Table */}
-          <div className="card-surface flex-1 overflow-hidden rounded-xl flex flex-col">
-            <div className="grid grid-cols-[1fr_100px_140px_112px] border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <span>{t.files.nameCol}</span>
+          <div className="card-surface flex-1 overflow-hidden rounded-xl flex flex-col select-none">
+            <div className="grid grid-cols-[36px_1fr_100px_140px_112px] items-center border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <button
+                type="button"
+                title={t.files.selectAll}
+                onClick={handleToggleSelectAll}
+                className={`flex h-4 w-4 items-center justify-center rounded border transition-colors cursor-pointer ${
+                  selectAllState !== 'none'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    : 'border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--accent)]'
+                }`}
+              >
+                {selectAllState === 'all' ? (
+                  <Check className="h-3 w-3 stroke-[3]" />
+                ) : selectAllState === 'partial' ? (
+                  <Minus className="h-3 w-3 stroke-[3]" />
+                ) : null}
+              </button>
+              <span title={t.files.multiSelectHint}>{t.files.nameCol}</span>
               <span className="text-right">{t.files.sizeCol}</span>
               <span className="text-right">{t.files.modifiedCol}</span>
               <span className="text-right">{t.files.actionsCol}</span>
@@ -337,20 +560,43 @@ export function FileManagerView() {
                 filtered.map((entry) => {
                   const isDirLike = entry.isDirectory || entry.isSymlink
                   const isApk = !isDirLike && entry.name.toLowerCase().endsWith('.apk')
+                  const isSelected = selectedPaths.has(entry.path)
                   return (
                     <div
                       key={entry.path}
+                      onClick={(e) =>
+                        handleRowSelect(entry.path, {
+                          ctrlOrMeta: e.ctrlKey || e.metaKey,
+                          shift: e.shiftKey
+                        })
+                      }
                       onDoubleClick={() => {
                         if (isDirLike) void loadDir(activeSerial, entry.path)
                       }}
-                      className="group grid grid-cols-[1fr_100px_140px_112px] items-center px-4 py-2.5 text-[12.5px] hover:bg-[var(--bg-surface-hover)] transition-colors"
+                      className={`group grid grid-cols-[36px_1fr_100px_140px_112px] items-center px-4 py-2.5 text-[12.5px] transition-colors cursor-default ${
+                        isSelected
+                          ? 'bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)]'
+                          : 'hover:bg-[var(--bg-surface-hover)]'
+                      }`}
                     >
-                      <div
-                        className={`flex items-center gap-2.5 min-w-0 ${isDirLike ? 'cursor-pointer' : ''}`}
-                        onClick={() => {
-                          if (isDirLike) void loadDir(activeSerial, entry.path)
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleRowSelect(entry.path, {
+                            checkbox: true,
+                            shift: e.shiftKey
+                          })
                         }}
+                        className={`flex h-4 w-4 items-center justify-center rounded border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-surface)] opacity-70 group-hover:opacity-100 hover:border-[var(--accent)]'
+                        }`}
                       >
+                        {isSelected ? <Check className="h-3 w-3 stroke-[3]" /> : null}
+                      </button>
+                      <div className="flex items-center gap-2.5 min-w-0">
                         {isDirLike ? (
                           <Folder className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                         ) : isApk ? (
@@ -366,17 +612,18 @@ export function FileManagerView() {
                       <span className="text-right font-mono-tech text-[11px] text-[var(--text-muted)] tabular-nums">
                         {entry.modified}
                       </span>
-                      <div className="flex items-center justify-end gap-1 opacity-75 group-hover:opacity-100">
-                        {!isDirLike ? (
-                          <button
-                            type="button"
-                            onClick={() => void handlePull(entry)}
-                            title={t.files.download}
-                            className="rounded-md p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] cursor-pointer"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
+                      <div
+                        className="flex items-center justify-end gap-1 opacity-75 group-hover:opacity-100"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handlePull(entry)}
+                          title={isDirLike ? t.files.downloadFolder : t.files.download}
+                          className="rounded-md p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

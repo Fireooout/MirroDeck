@@ -10,6 +10,7 @@ import type {
   MirrorOptions,
   MirrorPresetId,
   MirrorSession,
+  PullEntryTarget,
   RotateDirection,
   ToastPayload,
   TransferProgressEvent,
@@ -97,12 +98,16 @@ const api: MirroDeckApi = {
     ipcRenderer.invoke(IPC.FILES_PUSH_PATHS, serial, localPaths, remoteDir),
   pullFile: (serial: string, remotePath: string, fileName: string) =>
     ipcRenderer.invoke(IPC.FILES_PULL, serial, remotePath, fileName),
+  pullEntries: (serial: string, entries: PullEntryTarget[]) =>
+    ipcRenderer.invoke(IPC.FILES_PULL_ENTRIES, serial, entries),
   createDirectory: (serial: string, remotePath: string) =>
     ipcRenderer.invoke(IPC.FILES_MKDIR, serial, remotePath),
   renameEntry: (serial: string, oldPath: string, newPath: string) =>
     ipcRenderer.invoke(IPC.FILES_RENAME, serial, oldPath, newPath),
   deleteEntry: (serial: string, remotePath: string) =>
     ipcRenderer.invoke(IPC.FILES_DELETE, serial, remotePath),
+  deleteEntries: (serial: string, remotePaths: string[]) =>
+    ipcRenderer.invoke(IPC.FILES_DELETE_ENTRIES, serial, remotePaths),
   installApks: (serial: string, localApkPaths: string[]) =>
     ipcRenderer.invoke(IPC.FILES_INSTALL_APKS, serial, localApkPaths),
   pickAndInstallApks: (serial: string) =>

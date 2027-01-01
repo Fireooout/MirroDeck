@@ -43,9 +43,11 @@ export const IPC = {
   FILES_PICK_AND_PUSH: 'files:pick-and-push',
   FILES_PUSH_PATHS: 'files:push-paths',
   FILES_PULL: 'files:pull',
+  FILES_PULL_ENTRIES: 'files:pull-entries',
   FILES_MKDIR: 'files:mkdir',
   FILES_RENAME: 'files:rename',
   FILES_DELETE: 'files:delete',
+  FILES_DELETE_ENTRIES: 'files:delete-entries',
   FILES_INSTALL_APKS: 'files:install-apks',
   FILES_PICK_AND_INSTALL_APKS: 'files:pick-and-install-apks',
 

@@ -246,3 +246,69 @@ export function isMatchingPairingService(discoveredName: string, expectedService
   const exp = expectedServiceName.toLowerCase()
   return norm === exp || norm.startsWith(`${exp}-`) || norm.includes(exp)
 }
+
+export interface DevicePowerState {
+  isAwake: boolean
+  isLocked: boolean
+  wakefulness: string
+  lastSleepReason: string
+}
+
+const WAKEFULNESS_CODE_MAP: Record<string, string> = {
+  '0': 'Asleep',
+  '1': 'Awake',
+  '2': 'Dreaming',
+  '3': 'Dozing'
+}
+
+const SLEEP_REASON_CODE_MAP: Record<string, string> = {
+  '2': 'timeout',
+  '4': 'power_button'
+}
+
+export function parseDevicePowerState(output: string): DevicePowerState {
+  const wakeNameMatch = output.match(/mWakefulness=(Awake|Asleep|Dozing|Dreaming)/i)
+  const wakeCodeMatch = output.match(/mWakefulness=(\d+)/)
+  const wakefulness = wakeNameMatch
+    ? wakeNameMatch[1]
+    : wakeCodeMatch
+      ? (WAKEFULNESS_CODE_MAP[wakeCodeMatch[1]] ?? 'Unknown')
+      : 'Unknown'
+  const isAwake = wakefulness.toLowerCase() === 'awake'
+
+  const sleepNameMatch = output.match(/mLastSleepReason=([a-z_]+)/i)
+  const sleepCodeMatch = output.match(/mLastSleepReason=(\d+)/)
+  const lastSleepReason = sleepNameMatch
+    ? sleepNameMatch[1].toLowerCase()
+    : sleepCodeMatch
+      ? (SLEEP_REASON_CODE_MAP[sleepCodeMatch[1]] ?? '')
+      : ''
+
+  const trustSection = output.includes('---TRUST---')
+    ? output.split('---TRUST---')[1].split('---POLICY---')[0]
+    : output
+  let deviceLocked: boolean | null = null
+  const trustLines = trustSection.split(/\r?\n/)
+  const preferredTrustLine =
+    trustLines.find((l) => /\(current\)/i.test(l) && /deviceLocked=[01]/.test(l)) ??
+    trustLines.find((l) => /\bid=0\b/.test(l) && /deviceLocked=[01]/.test(l)) ??
+    trustLines.find((l) => /deviceLocked=[01]/.test(l))
+  if (preferredTrustLine) {
+    const m = preferredTrustLine.match(/deviceLocked=([01])/)
+    if (m) deviceLocked = m[1] === '1'
+  }
+
+  const policySection = output.includes('---POLICY---')
+    ? output.split('---POLICY---')[1]
+    : output
+  const keyguardShowing = /\b(?:showing|mShowingLockscreen|isStatusBarKeyguard)=true\b/i.test(
+    policySection
+  )
+
+  return {
+    isAwake,
+    isLocked: deviceLocked === true || keyguardShowing,
+    wakefulness,
+    lastSleepReason
+  }
+}

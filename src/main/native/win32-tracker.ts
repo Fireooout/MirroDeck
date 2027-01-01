@@ -73,14 +73,18 @@ const WM_SYSKEYDOWN = 0x0104
 const WM_SYSKEYUP = 0x0105
 const SW_RESTORE = 9
 const VK_LBUTTON = 0x01
+const VK_SHIFT = 0x10
 const VK_MENU = 0x12
 const VK_LEFT = 0x25
 const VK_RIGHT = 0x27
+const VK_O = 0x4f
 const VK_R = 0x52
 const VK_F11 = 0x7a
+const SCAN_LSHIFT = 0x2a
 const SCAN_LALT = 0x38
 const SCAN_LEFT = 0x4b
 const SCAN_RIGHT = 0x4d
+const SCAN_O = 0x18
 const SCAN_R = 0x13
 
 let cachedBindings: Win32Bindings | null | undefined
@@ -592,7 +596,8 @@ export class Win32WindowTracker {
     sessionId: string,
     vk: number,
     scanCode: number,
-    extended: boolean
+    extended: boolean,
+    withShift = false
   ): boolean {
     const win32 = loadWin32Bindings()
     const state = this.tracks.get(sessionId)
@@ -606,6 +611,14 @@ export class Win32WindowTracker {
       VK_MENU,
       buildWin32KeyLParam(SCAN_LALT, { altDown: true })
     )
+    if (withShift) {
+      win32.PostMessageW(
+        state.hwnd,
+        WM_SYSKEYDOWN,
+        VK_SHIFT,
+        buildWin32KeyLParam(SCAN_LSHIFT, { altDown: true })
+      )
+    }
     win32.PostMessageW(
       state.hwnd,
       WM_SYSKEYDOWN,
@@ -618,6 +631,14 @@ export class Win32WindowTracker {
       vk,
       buildWin32KeyLParam(scanCode, { extended, altDown: true, keyUp: true })
     )
+    if (withShift) {
+      win32.PostMessageW(
+        state.hwnd,
+        WM_SYSKEYUP,
+        VK_SHIFT,
+        buildWin32KeyLParam(SCAN_LSHIFT, { altDown: true, keyUp: true })
+      )
+    }
     win32.PostMessageW(
       state.hwnd,
       WM_KEYUP,
@@ -637,6 +658,12 @@ export class Win32WindowTracker {
 
   rotateDeviceScreen(sessionId: string): boolean {
     return this.sendAltShortcut(sessionId, VK_R, SCAN_R, false)
+  }
+
+  setDisplayPower(sessionId: string, powerOn: boolean): boolean {
+    return powerOn
+      ? this.sendAltShortcut(sessionId, VK_O, SCAN_O, false, true)
+      : this.sendAltShortcut(sessionId, VK_O, SCAN_O, false, false)
   }
 
   stopTracking(sessionId: string): void {
